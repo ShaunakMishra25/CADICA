@@ -147,6 +147,8 @@ cadica-train --fold 1 --epochs 10 --batch-size 16
 The trainer:
 
 - loads `data/folds/train_fold_<k>.csv` and `data/folds/val_fold_<k>.csv`;
+- predicts **obstructive disease** (`>70%` vs rest) by default (`--task binary`); pass
+  `--task 3class` for the original three-way target;
 - standardizes each frame's intensity (per-image z-score) and weights the loss by
   patient-level class frequency instead of oversampling;
 - augments only the training split when `--augment` is passed (off by default);
@@ -155,9 +157,14 @@ The trainer:
 - schedules the learning rate with `ReduceLROnPlateau` on patient-level macro F1;
 - supports early stopping with a minimum-epoch guard;
 - reports patient-level accuracy, balanced accuracy, macro F1, quadratic weighted kappa,
-  ordinal MAE, a confusion matrix, and a per-class classification report, for both the last
-  and best epoch;
+  ordinal MAE, obstructive-disease AUC, a confusion matrix, and a per-class classification
+  report, for both the last and best epoch;
 - writes outputs to the ignored `results/` and `checkpoints/` directories.
+
+Why binary is the default: pooled over two seeds, binary balanced accuracy is 0.695 ± 0.134
+against 0.524 ± 0.162 for the best three-class recipe (paired +0.171, 95% CI [0.030, 0.292],
+9/10 folds won). Obstructive AUC is ~0.85 in both framings, so the ranking was always there;
+the three-class decision rule was discarding it. See `docs/experiments.md` §4.6.
 
 `<tag>` is `--run-tag` (default `baseline`). Use a unique tag per condition and seed.
 

@@ -265,6 +265,12 @@ measured; the other two bias or misrepresent the label.
 **Consequences:** binary and three-class scores are not directly comparable, so the registry
 records the task explicitly. Binary AUC is the primary number for this task; accuracy at 0.5
 is secondary because probabilities are not calibrated.
+**Outcome (2026-12-13, §4.6): confirmed on two seeds.** Pooled over seeds 42 and 137 (n=10
+fold-runs), binary balanced accuracy is 0.695 ± 0.134 against 0.524 ± 0.162 for the best
+three-class recipe, a paired difference of **+0.171 [+0.030, +0.292] winning 9/10 folds** —
+the first comparison in this project whose interval excludes zero. Against the original
+baseline it is +0.219 [+0.092, +0.341]. `--task` therefore defaults to `binary`; three-class
+remains available via `--task 3class`.
 
 ### D-016 — Pretrained ImageNet backbone, last block fine-tuned
 
@@ -319,6 +325,8 @@ this cohort.**
 | 2026-12-13 | Aggregation reads class names from the prediction table and reports `auc_obstructive`, so binary and three-class runs share one reporter | `src/cadica/cli/aggregate.py` | D-015 | `pytest`: 66 passed; re-aggregated existing runs |
 | 2026-12-13 | Ran E15–E17: binary scratch, binary ResNet-18, three-class ResNet-18, five folds each | outputs ignored under `results/` and `checkpoints/` | D-015, D-016 | §4.5 |
 | 2026-12-13 | Recorded §4.5: binary task +0.08 balanced accuracy (4/5 folds); pretrained backbone adds nothing and hurts three-class; D-016 marked a negative result | `docs/experiments.md` | D-015, D-016 | `results/*_last_per_fold.csv` |
+| 2026-12-13 | Ran E18 (binary, `--seed 137`) and recorded §4.6: replication succeeded, pooled 0.695 ± 0.134, paired +0.171 [0.030, 0.292], 9/10 folds | outputs ignored under `results/` and `checkpoints/` | D-015 | first CI excluding zero in the project |
+| 2026-12-13 | Changed the `--task` default to `binary` on the two-seed evidence; three-class stays available via `--task 3class` | `src/cadica/cli/train.py`, `tests/test_train.py`, `README.md` | D-015 | `pytest` asserts the default; pre-2026-12-13 runs remain three-class |
 
 ### Pending changes (not implemented yet)
 
@@ -355,7 +363,7 @@ Add one row per condition actually run. Never overwrite a row; add a new one.
 | E15 | 2026-12-13 | binary task, scratch CNN | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.652 ± 0.195 | **0.680 ± 0.183** | AUC 0.854; D-015 |
 | E16 | 2026-12-13 | binary task, ResNet-18 (head + layer4 trainable) | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.650 ± 0.086 | 0.677 ± 0.093 | AUC 0.858; backbone ≈ no effect, D-016 |
 | E17 | 2026-12-13 | 3-class, ResNet-18 (head + layer4 trainable) | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.407 ± 0.077 | 0.509 ± 0.118 | AUC 0.800; **worse than CNN, D-016 negative** |
-| E18 | 2026-12-13 | binary task, scratch CNN, second seed | 5 | s137 | 60 epochs, last | off | standardize, weighted_ce, video_max | | | replication check for E15 |
+| E18 | 2026-12-13 | binary task, scratch CNN, second seed | 5 | s137 | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.683 ± 0.086 | **0.710 ± 0.081** | replicated; pooled n=10 **0.695 ± 0.134**; D-015 adopted |
 
 Results must be produced by the aggregation script so the numbers are reproducible.
 
@@ -639,9 +647,46 @@ that reversed.
 
 ---
 
+## 4.6 Binary task confirmed on a second seed (2026-12-13)
+
+E18 reran the E15 condition (binary, scratch CNN, five folds, 60 epochs, last epoch,
+`video_max`) with `--seed 137`. Same command pattern as §4.5.
+
+| Balanced accuracy | seed 42 | seed 137 | Pooled (n=10) |
+|---|---:|---:|---:|
+| **Binary, scratch CNN** | 0.680 ± 0.183 | 0.710 ± 0.080 | **0.695 ± 0.134** [0.61, 0.77] |
+| 3-class, best recipe (E9) | 0.598 ± 0.114 | 0.451 ± 0.181 | 0.524 ± 0.162 [0.43, 0.62] |
+| 3-class, baseline (E1) | 0.469 ± 0.170 | 0.482 ± 0.120 | 0.476 ± 0.139 [0.39, 0.55] |
+
+**Paired by fold and seed (n=10):**
+
+| Comparison | Δ balanced acc | 95% CI | Folds won |
+|---|---:|---|---:|
+| binary − 3-class E9 | **+0.171** | **[+0.030, +0.292]** | **9/10** |
+| binary − 3-class E1 | **+0.219** | **[+0.092, +0.341]** | **9/10** |
+
+This is the first comparison in the project whose confidence interval excludes zero, and the
+first effect that survived a second seed. The contrast with §4.4 is the point:
+
+- The binary condition scores 0.680 and 0.710 on the two seeds — **the seeds agree**. E9 went
+  0.598 → 0.451 between the same two seeds.
+- Binary never drops below 0.42 on any fold and reaches 0.57–0.83 on nine of ten. Three-class
+  scores as low as 0.20.
+- Obstructive AUC is unchanged (0.844 / 0.854), confirming the framing did not create new
+  information — it stopped discarding the information already present.
+
+Residual weakness, unchanged: binary recall is 0.67 (`<=70%`) vs 0.75 (`>70%`) on seed 137 and
+0.53 vs 0.83 on seed 42. The non-obstructive side is still under-called and is now the only
+substantive error mode.
+
+**Consequently `--task` defaults to `binary`.** Three-class remains available with
+`--task 3class` for comparability, and all pre-2026-12-13 results are three-class.
+
+---
+
 ## 5. Planned experiment matrix and run order
 
-Status as of 2026-12-13: §4.5 done for seed 42; second seed of the binary task running.
+Status as of 2026-12-13: §4.5 and §4.6 done; binary task adopted and confirmed on two seeds.
 
 1. ~~**Smoke test (fold 1, 1 seed).**~~ done — see §3.
 2. ~~**E1 vs E2, all folds, fixed budget** (D-008).~~ done (§4.1): augmentation does not
@@ -657,10 +702,13 @@ Status as of 2026-12-13: §4.5 done for seed 42; second seed of the binary task 
 7. ~~**Then** move to modeling changes (pretrained backbone).~~ done (§4.5): **negative
    result.** ResNet-18 is identical to the scratch CNN on the binary task and significantly
    worse on three-class. AUC stays 0.80–0.88 regardless of backbone. Stop pursuing capacity.
-8. **Confirm the binary task on a second seed** — running as E18 (`--seed 137`).
-9. **Attack the non-obstructive class.** Binary recall is 0.53 (`<=70%`) vs 0.83 (`>70%`).
-   Two-class threshold/threshold-moving or a lighter weighting scheme, measured on balanced
-   accuracy (never accuracy), is the next honest experiment.
+8. ~~**Confirm the binary task on a second seed.**~~ done (§4.6): replicated, 0.695 ± 0.134
+   pooled, paired +0.171 over three-class [0.030, 0.292], 9/10 folds. `--task` now defaults
+   to `binary`.
+9. **Attack the non-obstructive class.** Binary recall is 0.53–0.67 (`<=70%`) vs 0.75–0.83
+   (`>70%`). Lighter class weighting, threshold selection on training folds only, or a
+   patient-level decision rule — measured on balanced accuracy and AUC, never accuracy.
+   This is the next honest experiment.
 
 Cost note: 5 folds × 2 conditions × 60 epochs is 10 runs at roughly 6 min/fold, about
 1 hour per seed pair on the RTX 4050.

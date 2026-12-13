@@ -210,10 +210,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--task",
         choices=TASKS,
-        default="3class",
+        default="binary",
         help=(
-            "Prediction target. 'binary' predicts >70% vs rest, which is the "
-            "boundary the data supports (see D-015)."
+            "Prediction target. 'binary' (default) predicts >70% vs rest, the "
+            "formulation the validated evidence supports (D-015); '3class' keeps "
+            "the original three-way target for comparability."
         ),
     )
 

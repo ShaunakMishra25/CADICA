@@ -27,6 +27,8 @@ def test_default_recipe_matches_adopted_configuration(monkeypatch) -> None:
     assert args.sampler == "none"
     assert args.augment is False
     assert args.eval_aggregation == "video_max"
+    assert args.task == "binary"
+    assert args.backbone == "cnn"
 
 
 def test_build_sampler_weights_every_frame() -> None:
