@@ -51,6 +51,35 @@ CLASS_NAMES = ["<20%", "20-50%", ">70%"]
 
 NUM_CLASSES = len(CLASS_NAMES)
 
+#: Supported prediction tasks. ``binary`` asks only for obstructive disease,
+#: which is the boundary a single frame can support and which the ranking AUC
+#: already separates.
+TASKS = ("3class", "binary")
+
+#: Class names per task, ordered by class index.
+TASK_CLASS_NAMES = {
+    "3class": CLASS_NAMES,
+    "binary": ["<=70%", ">70%"],
+}
+
+
+def class_names_for(task: str) -> list[str]:
+    """Return the ordered class names for a task."""
+    if task not in TASK_CLASS_NAMES:
+        raise ValueError(f"task must be one of {TASKS}, got {task!r}")
+    return list(TASK_CLASS_NAMES[task])
+
+
+def label_for(severity: str, task: str = "3class") -> int:
+    """Map a manifest severity string to a task label."""
+    if task == "binary":
+        return int(severity == ">70%")
+    if task == "3class":
+        if severity not in LABEL_MAP:
+            raise ValueError(f"Unknown severity label {severity!r}")
+        return LABEL_MAP[severity]
+    raise ValueError(f"task must be one of {TASKS}, got {task!r}")
+
 # ---------------------------------------------------------------------------
 # Experiment defaults
 # ---------------------------------------------------------------------------

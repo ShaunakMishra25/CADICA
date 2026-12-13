@@ -174,7 +174,8 @@ The trainer:
 Useful options: `--run-tag`, `--seed`, `--lr`, `--num-workers`, `--device`, `--augment`,
 `--no-early-stopping`, `--es-patience`, `--es-min-epochs`, `--scheduler`,
 `--intensity-norm {none,standardize}`, `--loss {ce,weighted_ce,focal}`,
-`--sampler {balanced,none}`, `--eval-aggregation {patient_mean,video_mean,video_max}`.
+`--sampler {balanced,none}`, `--eval-aggregation {patient_mean,video_mean,video_max}`,
+`--task {3class,binary}`, `--backbone {cnn,resnet18,efficientnet_b0}`.
 
 Re-score saved checkpoints under a different pooling rule without retraining:
 

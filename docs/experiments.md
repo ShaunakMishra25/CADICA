@@ -246,6 +246,52 @@ evidence from the other videos.
 difference stays inside noise. The reliable effect is **lower fold variance** (E1 std
 0.186 → 0.078). Adopt it for correctness and stability, not as a performance claim.
 
+### D-015 — Add a binary obstructive-disease task
+
+**Status:** accepted (2026-11-25), first run E15/E16
+**Context:** §4.4 shows a stable ROC AUC of 0.80–0.84 for `>70%` vs rest in every run,
+while the three-class macro F1 stays near 0.44. The `<20%` class has six patients and is
+predicted almost never; macro F1 is dominated by that boundary and discards the ranking
+the model already has.
+**Decision:** add `--task {3class,binary}`. Binary predicts `<=70%` vs `>70%` from the same
+frames, with patient-level class weights (14 vs 28 patients). Keep three-class available for
+comparability. Report AUC (`auc_obstructive`) in every aggregation, including three-class
+runs, so ranking quality is visible regardless of task.
+**Alternatives rejected:** ordinal regression (CORAL) — the more principled use of the
+ordering, but a larger change; threshold search on the validation fold — leaks selection
+into the headline; merging `20-50%` into `>70%` — clinically wrong.
+**Why rejected:** ordinal regression is the natural follow-up once the binary baseline is
+measured; the other two bias or misrepresent the label.
+**Consequences:** binary and three-class scores are not directly comparable, so the registry
+records the task explicitly. Binary AUC is the primary number for this task; accuracy at 0.5
+is secondary because probabilities are not calibrated.
+
+### D-016 — Pretrained ImageNet backbone, last block fine-tuned
+
+**Status:** accepted (2026-11-25), first run E16/E17
+**Context:** The from-scratch four-block CNN sees 42 patients and 382 near-duplicate videos.
+Every experiment so far topped out at the same macro F1, consistent with capacity and
+sample size, not optimization.
+**Decision:** add `--backbone {cnn,resnet18,efficientnet_b0}` with ImageNet weights. By
+default freeze everything except the classifier head and the final block (`layer4` for
+ResNet-18, `features.8` for EfficientNet-B0), because full fine-tuning on 42 patients
+overfits within a few epochs. `--unfreeze-backbone` and `--no-pretrained` expose the
+ablations.
+**Alternatives rejected:** full fine-tuning by default (overfits, and the last block already
+adapts the features); training from scratch at higher resolution (more capacity without the
+prior that makes 42 patients workable).
+**Why rejected:** both increase variance without addressing the sample-size problem.
+**Consequences:** a 45 MB download per backbone on first use. Pretrained and scratch numbers
+are separate protocols and must not be pooled.
+**Outcome (2026-12-13, §4.5): negative.** The interactive interpretation this decision
+assumed — that a from-scratch CNN on 42 patients was capacity-limited — was tested and did
+not hold. On the binary task ResNet-18 is indistinguishable from the scratch CNN
+(balanced accuracy −0.003, 1/5 folds); on three-class it is significantly worse (−0.089,
+0/5 folds). Obstructive-disease AUC is 0.80–0.88 for every backbone, so extra capacity
+redistributes errors rather than adding information. The flag is kept for completeness and
+reproducibility, but **do not pursue bigger or pretrained backbones as a performance fix on
+this cohort.**
+
 ---
 
 ## 3. Change log
@@ -268,6 +314,11 @@ difference stays inside noise. The reliable effect is **lower fold variance** (E
 | 2026-11-25 | Ran the second seed for E1 and E9 (`--seed 137`) | outputs ignored under `results/` and `checkpoints/` | D-009 | 10 fold runs; E9 did not replicate (§4.4) |
 | 2026-11-25 | Added patient pooling modes, `video_id` on dataset batches, `--eval-aggregation`, and a `cadica-evaluate` CLI that re-scores saved checkpoints without retraining | `src/cadica/evaluation.py` (new), `src/cadica/data/dataset.py`, `src/cadica/cli/train.py`, `src/cadica/cli/evaluate.py` (new), `pyproject.toml`, `tests/test_evaluation.py` (new), `tests/test_dataset.py` | D-014 | `pytest`: 59 passed; re-scored 4 run tags × 5 folds from existing checkpoints |
 | 2026-11-25 | Re-scored all two-seed checkpoints with `video_max` and logged the result: variance down, ordering unchanged | `results/*_vmax_*` (ignored) | D-014 | §4.4; `cadica-aggregate --run-tag <tag>_vmax` |
+| 2026-12-13 | Added `--task {3class,binary}` with binary labels, task-aware class weights and metrics | `src/cadica/config.py`, `src/cadica/data/dataset.py`, `src/cadica/cli/train.py` | D-015 | `pytest`: 66 passed |
+| 2026-12-13 | Added `--backbone {cnn,resnet18,efficientnet_b0}`, `--no-pretrained`, `--unfreeze-backbone` | `src/cadica/models/backbones.py` (new), `src/cadica/models/__init__.py`, `src/cadica/cli/train.py`, `src/cadica/cli/evaluate.py`, `tests/test_backbones.py` (new) | D-016 | ImageNet weights load; one-epoch smoke runs for all three modes |
+| 2026-12-13 | Aggregation reads class names from the prediction table and reports `auc_obstructive`, so binary and three-class runs share one reporter | `src/cadica/cli/aggregate.py` | D-015 | `pytest`: 66 passed; re-aggregated existing runs |
+| 2026-12-13 | Ran E15–E17: binary scratch, binary ResNet-18, three-class ResNet-18, five folds each | outputs ignored under `results/` and `checkpoints/` | D-015, D-016 | §4.5 |
+| 2026-12-13 | Recorded §4.5: binary task +0.08 balanced accuracy (4/5 folds); pretrained backbone adds nothing and hurts three-class; D-016 marked a negative result | `docs/experiments.md` | D-015, D-016 | `results/*_last_per_fold.csv` |
 
 ### Pending changes (not implemented yet)
 
@@ -301,6 +352,10 @@ Add one row per condition actually run. Never overwrite a row; add a new one.
 | E12 | 2026-11-25 | E9 recipe, second seed | 5 | s137 | 60 epochs, last | off | standardize, weighted_ce | 0.354 ± 0.100 | 0.387 ± 0.144 | D-009 confirmation; E9 did not replicate |
 | E13 | 2026-11-25 | E1 + `video_max` pooling | 5 | s42, s137 | re-score, last | off | D-014 | 0.425 ± 0.078 | 0.476 ± 0.139 | no retraining; variance down |
 | E14 | 2026-11-25 | E9 + `video_max` pooling | 5 | s42, s137 | re-score, last | off | D-014 | 0.460 ± 0.138 | 0.524 ± 0.135 | no retraining |
+| E15 | 2026-12-13 | binary task, scratch CNN | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.652 ± 0.195 | **0.680 ± 0.183** | AUC 0.854; D-015 |
+| E16 | 2026-12-13 | binary task, ResNet-18 (head + layer4 trainable) | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.650 ± 0.086 | 0.677 ± 0.093 | AUC 0.858; backbone ≈ no effect, D-016 |
+| E17 | 2026-12-13 | 3-class, ResNet-18 (head + layer4 trainable) | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.407 ± 0.077 | 0.509 ± 0.118 | AUC 0.800; **worse than CNN, D-016 negative** |
+| E18 | 2026-12-13 | binary task, scratch CNN, second seed | 5 | s137 | 60 epochs, last | off | standardize, weighted_ce, video_max | | | replication check for E15 |
 
 Results must be produced by the aggregation script so the numbers are reproducible.
 
@@ -524,9 +579,69 @@ partial credit for ordinal ranking is visible.
 
 ---
 
+## 4.5 Task reframing vs. backbone, seed 42 (2026-12-13)
+
+First experiment after §4.4. Command pattern:
+`cadica-train --fold <k> --epochs 60 --batch-size 16 --num-workers 4 --seed 42
+--run-tag <tag> --no-early-stopping --task <task> --backbone <backbone>`, then
+`cadica-aggregate`. All runs use the adopted recipe (per-image standardization,
+`weighted_ce`, no sampler, no augmentation) and `video_max` pooling.
+
+**Last epoch, fixed budget, seed 42, five folds:**
+
+| Run | Task | Backbone | Balanced acc | Macro F1 | AUC `>70%` | QWK |
+|---|---|---|---:|---:|---:|---:|
+| E15 | binary | scratch CNN | **0.680** [0.53, 0.82] | 0.652 ± 0.195 | 0.854 | 0.331 |
+| E16 | binary | ResNet-18 (head+layer4) | **0.677** [0.61, 0.75] | 0.650 ± 0.086 | 0.858 | 0.325 |
+| E17 | 3-class | ResNet-18 (head+layer4) | 0.509 [0.41, 0.59] | 0.407 ± 0.077 | 0.800 | 0.303 |
+| E9 (reference) | 3-class | scratch CNN | 0.598 [0.52, 0.69] | 0.531 ± 0.113 | 0.849 | 0.449 |
+| E1 (reference) | 3-class | scratch CNN | 0.469 [0.33, 0.60] | 0.415 ± 0.094 | 0.877 | 0.351 |
+
+Binary and three-class macro F1 are **not comparable** — two-class macro F1 has a much
+higher floor — so the cross-task comparisons below use balanced accuracy (chance 0.5 in both
+tasks) and AUC.
+
+**Paired per-fold, same folds and seed:**
+
+| Comparison | Δ balanced acc | 95% CI | Folds won |
+|---|---:|---|---:|
+| binary CNN − 3-class CNN (E15 − E9) | **+0.082** | [−0.153, +0.238] | 4/5 |
+| binary ResNet − 3-class CNN (E16 − E9) | **+0.079** | [−0.063, +0.190] | 4/5 |
+| binary CNN − 3-class CNN (E15 − E1) | +0.211 | [−0.020, +0.442] | 4/5 |
+| ResNet-18 − scratch CNN, binary (E16 − E15) | −0.003 | [−0.077, +0.083] | 1/5 |
+| ResNet-18 − scratch CNN, 3-class (E17 − E9) | **−0.089** | [−0.144, −0.033] | 0/5 |
+
+Findings:
+
+- **The task reframing is the first change that moves the headline metric, and it moves it
+  consistently.** Binary balanced accuracy is +0.08 over the best three-class run (E9) and
+  +0.21 over the baseline (E1), winning 4 of 5 folds in both comparisons. The direction is
+  consistent even though the interval still touches zero at five folds.
+- **The pretrained backbone does not help, and hurts three-class.** E16 and E15 are
+  identical (−0.003, 1/5 folds), and E17 is significantly *worse* than the scratch CNN
+  (−0.089, 0/5 folds). The hypothesis in §4.4 that capacity was the bottleneck is
+  **falsified** on this cohort.
+- **AUC is flat across every backbone and task.** 0.80–0.88 everywhere: scratch CNN, frozen
+  ResNet-18, two-class and three-class heads. The ranking signal is a property of the data
+  and the input frames, not of the architecture. Adding capacity reallocates errors; it does
+  not add information.
+- **The remaining weakness is the non-obstructive group.** Binary recall is 0.53 (`<=70%`)
+  vs 0.83 (`>70%`) for E15, and 0.60 vs 0.75 for E16. The model still under-calls the
+  combined non-obstructive class; that, not architecture, is the next target.
+- **Fold 1 remains the outlier.** E15 scores 0.42 there against 0.75–0.83 elsewhere, so fold
+  variance still dominates single-fold reading.
+
+Implications: adopt the binary task as the primary formulation (D-015 stands), drop the
+pretrained-backbone direction (D-016 is a negative result), and spend the next runs on the
+non-obstructive class rather than on models. A second seed is running as E18 to test whether
+the binary gain replicates, because §4.4 is a cautionary example of a +0.10 single-seed win
+that reversed.
+
+---
+
 ## 5. Planned experiment matrix and run order
 
-Status as of 2026-11-25: steps 1–4 are done for seed 42; step 5 is next.
+Status as of 2026-12-13: §4.5 done for seed 42; second seed of the binary task running.
 
 1. ~~**Smoke test (fold 1, 1 seed).**~~ done — see §3.
 2. ~~**E1 vs E2, all folds, fixed budget** (D-008).~~ done (§4.1): augmentation does not
@@ -537,10 +652,15 @@ Status as of 2026-11-25: steps 1–4 are done for seed 42; step 5 is next.
    (§4.3). Result: weighting beats sampling; normalization + augmentation is degenerate.
 5. ~~**Confirm the adopted recipe on a second seed** (D-009): E1 and E9 with `--seed 137`.~~
    done (§4.4): **no replication**; the two conditions are indistinguishable.
-6. **Reframe the target.** Add a binary `>70%` head and an ordinal metric/threshold rule,
-   since AUC ≈ 0.83 already exists. This is the next experiment and needs no new data.
-7. **Then** move to modeling changes (pretrained backbone), which are expected to matter
-   more than any loss or augmentation tuning.
+6. ~~**Reframe the target.**~~ done (§4.5): binary task lifts balanced accuracy +0.08 over
+   the best three-class run and +0.21 over baseline, winning 4/5 folds. Adopted.
+7. ~~**Then** move to modeling changes (pretrained backbone).~~ done (§4.5): **negative
+   result.** ResNet-18 is identical to the scratch CNN on the binary task and significantly
+   worse on three-class. AUC stays 0.80–0.88 regardless of backbone. Stop pursuing capacity.
+8. **Confirm the binary task on a second seed** — running as E18 (`--seed 137`).
+9. **Attack the non-obstructive class.** Binary recall is 0.53 (`<=70%`) vs 0.83 (`>70%`).
+   Two-class threshold/threshold-moving or a lighter weighting scheme, measured on balanced
+   accuracy (never accuracy), is the next honest experiment.
 
 Cost note: 5 folds × 2 conditions × 60 epochs is 10 runs at roughly 6 min/fold, about
 1 hour per seed pair on the RTX 4050.

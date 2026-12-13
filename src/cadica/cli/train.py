@@ -26,12 +26,15 @@ from cadica.config import (
     N_SPLITS,
     RESULTS_DIR,
     SEED,
+    TASKS,
+    class_names_for,
+    label_for,
     train_fold_path,
     val_fold_path,
 )
 from cadica.data import CADICADataset, build_eval_transform, build_train_transform
 from cadica.evaluation import AGGREGATION_MODES, aggregate_frame_probabilities
-from cadica.models import CADICACNN, FocalLoss
+from cadica.models import BACKBONES, FocalLoss, build_model
 
 # --------------------------------------------------
 # 1. ARGUMENTS
@@ -202,6 +205,37 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=2.0,
         help="Focusing parameter for focal loss.",
+    )
+
+    parser.add_argument(
+        "--task",
+        choices=TASKS,
+        default="3class",
+        help=(
+            "Prediction target. 'binary' predicts >70% vs rest, which is the "
+            "boundary the data supports (see D-015)."
+        ),
+    )
+
+    parser.add_argument(
+        "--backbone",
+        choices=BACKBONES,
+        default="cnn",
+        help="'cnn' is the original from-scratch network; the others are pretrained.",
+    )
+
+    parser.add_argument(
+        "--no-pretrained",
+        dest="pretrained",
+        action="store_false",
+        help="Initialize a torchvision backbone without ImageNet weights.",
+    )
+
+    parser.add_argument(
+        "--unfreeze-backbone",
+        dest="freeze_backbone",
+        action="store_false",
+        help="Fine-tune every pretrained layer instead of the last block only.",
     )
 
     parser.add_argument(
@@ -401,7 +435,10 @@ def evaluate_patient_level(
 
 def calculate_metrics(
     results: dict[str, dict[str, object]],
+    class_names: list[str] | None = None,
 ) -> dict[str, object]:
+    class_names = class_names or CLASS_NAMES
+    labels = list(range(len(class_names)))
 
     y_true = [int(result["label"]) for result in results.values()]
 
@@ -422,13 +459,13 @@ def calculate_metrics(
         "confusion_matrix": confusion_matrix(
             y_true,
             y_pred,
-            labels=list(range(len(CLASS_NAMES))),
+            labels=labels,
         ),
         "classification_report": classification_report(
             y_true,
             y_pred,
-            labels=list(range(len(CLASS_NAMES))),
-            target_names=CLASS_NAMES,
+            labels=labels,
+            target_names=class_names,
             digits=4,
             zero_division=0,
         ),
@@ -460,8 +497,13 @@ def should_stop(
     return epoch >= min_epochs and epochs_without_improvement >= patience
 
 
-def write_predictions(path: Path, results: dict[str, dict[str, object]]) -> None:
+def write_predictions(
+    path: Path,
+    results: dict[str, dict[str, object]],
+    class_names: list[str] | None = None,
+) -> None:
     """Write patient-level predictions and class probabilities to CSV."""
+    class_names = class_names or CLASS_NAMES
     rows = []
 
     for patient_id, result in results.items():
@@ -472,7 +514,7 @@ def write_predictions(path: Path, results: dict[str, dict[str, object]]) -> None
         }
 
         for class_name, probability in zip(
-            CLASS_NAMES,
+            class_names,
             result["probabilities"],
             strict=True,
         ):
@@ -491,22 +533,31 @@ def scalar_metrics(metrics: dict[str, object]) -> dict[str, float]:
     }
 
 
-def compute_class_weights(train_df: pd.DataFrame) -> torch.Tensor:
-    """Inverse patient-frequency class weights in ``CLASS_NAMES`` order.
+def compute_class_weights(
+    train_df: pd.DataFrame,
+    task: str = "3class",
+) -> torch.Tensor:
+    """Inverse patient-frequency class weights ordered by class index.
 
     The unit of analysis is the patient, so counts are taken over unique
     patients, not frames. Weights are normalised to mean 1.
     """
+    class_names = class_names_for(task)
+
     patient_labels = train_df[["patient_id", "severity"]].drop_duplicates()
-    counts = patient_labels["severity"].value_counts()
+    patient_labels = patient_labels.assign(
+        label=[label_for(severity, task) for severity in patient_labels["severity"]]
+    )
+    counts = patient_labels["label"].value_counts()
 
     inverse = {
-        name: 1.0 / max(int(counts.get(name, 0)), 1) for name in CLASS_NAMES
+        index: 1.0 / max(int(counts.get(index, 0)), 1)
+        for index in range(len(class_names))
     }
     mean_inverse = sum(inverse.values()) / len(inverse)
 
     return torch.tensor(
-        [inverse[name] / mean_inverse for name in CLASS_NAMES],
+        [inverse[index] / mean_inverse for index in range(len(class_names))],
         dtype=torch.float32,
     )
 
@@ -548,6 +599,13 @@ def main() -> None:
         print(f"  focal gamma={args.focal_gamma}")
     print(f"Intensity normalization: {args.intensity_norm}")
     print(f"Eval aggregation: {args.eval_aggregation}")
+    if args.backbone == "cnn":
+        print(f"Backbone: {args.backbone} (from scratch)")
+    else:
+        print(
+            f"Backbone: {args.backbone} (pretrained={args.pretrained}, "
+            f"frozen={args.freeze_backbone and args.pretrained})"
+        )
 
     if args.scheduler == "plateau":
         print(f"  factor={args.lr_factor} patience={args.lr_patience} min_lr={args.min_lr}")
@@ -594,8 +652,12 @@ def main() -> None:
     else:
         train_transform = val_transform
 
-    train_dataset = CADICADataset(train_csv, transform=train_transform)
-    val_dataset = CADICADataset(val_csv, transform=val_transform)
+    train_dataset = CADICADataset(train_csv, transform=train_transform, task=args.task)
+    val_dataset = CADICADataset(val_csv, transform=val_transform, task=args.task)
+
+    class_names = class_names_for(args.task)
+
+    print("\nTASK:", args.task, "| classes:", ", ".join(class_names))
 
     print("\nDATASET INFORMATION")
 
@@ -650,9 +712,14 @@ def main() -> None:
     # 10. MODEL, LOSS, OPTIMIZER AND SCHEDULER
     # --------------------------------------------------
 
-    model = CADICACNN(num_classes=len(CLASS_NAMES)).to(device)
+    model = build_model(
+        backbone=args.backbone,
+        num_classes=len(class_names),
+        pretrained=args.pretrained,
+        freeze_backbone=args.freeze_backbone,
+    ).to(device)
 
-    class_weights = compute_class_weights(train_df).to(device)
+    class_weights = compute_class_weights(train_df, task=args.task).to(device)
 
     if args.loss == "ce":
         criterion: nn.Module = nn.CrossEntropyLoss()
@@ -663,12 +730,14 @@ def main() -> None:
 
     weight_text = ", ".join(
         f"{name}={weight:.2f}"
-        for name, weight in zip(CLASS_NAMES, class_weights.tolist(), strict=True)
+        for name, weight in zip(class_names, class_weights.tolist(), strict=True)
     )
     print(f"\nCLASS WEIGHTS (patient-level): {weight_text}")
 
+    trainable = [p for p in model.parameters() if p.requires_grad]
+
     optimizer = torch.optim.Adam(
-        model.parameters(),
+        trainable,
         lr=args.lr,
     )
 
@@ -737,7 +806,7 @@ def main() -> None:
             aggregation=args.eval_aggregation,
         )
 
-        val_metrics = calculate_metrics(val_results)
+        val_metrics = calculate_metrics(val_results, class_names)
 
         val_accuracy = val_metrics["accuracy"]
 
@@ -826,7 +895,7 @@ def main() -> None:
         aggregation=args.eval_aggregation,
     )
 
-    last_metrics = calculate_metrics(last_results)
+    last_metrics = calculate_metrics(last_results, class_names)
 
     # Preserve the final weights before overwriting them with the best state.
     last_state = clone_state_dict(model)
@@ -841,7 +910,7 @@ def main() -> None:
         aggregation=args.eval_aggregation,
     )
 
-    best_metrics = calculate_metrics(best_results)
+    best_metrics = calculate_metrics(best_results, class_names)
 
     print(
         f"\nLast epoch: {len(history)}"
@@ -899,9 +968,9 @@ def main() -> None:
         RESULTS_DIR / f"{args.run_tag}_best_patient_predictions_fold_{args.fold}.csv"
     )
 
-    write_predictions(last_prediction_path, last_results)
+    write_predictions(last_prediction_path, last_results, class_names)
 
-    write_predictions(best_prediction_path, best_results)
+    write_predictions(best_prediction_path, best_results, class_names)
 
     # Shared provenance for both checkpoints
 
@@ -929,6 +998,10 @@ def main() -> None:
         "focal_gamma": args.focal_gamma if args.loss == "focal" else None,
         "class_weights": class_weights.tolist(),
         "eval_aggregation": args.eval_aggregation,
+        "task": args.task,
+        "backbone": args.backbone,
+        "pretrained": args.pretrained,
+        "freeze_backbone": args.freeze_backbone,
         "augment": args.augment,
         "rotation_degrees": args.rotation_degrees,
         "translate": args.translate,
@@ -936,8 +1009,8 @@ def main() -> None:
         "contrast": args.contrast,
         "noise_std": args.noise_std,
         "hflip_prob": args.hflip_prob,
-        "num_classes": len(CLASS_NAMES),
-        "class_names": CLASS_NAMES,
+        "num_classes": len(class_names),
+        "class_names": class_names,
     }
 
     # Last-epoch checkpoint: full training state.

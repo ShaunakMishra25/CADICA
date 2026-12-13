@@ -11,7 +11,13 @@ from PIL import Image
 from torch.utils.data import Dataset
 from torchvision import transforms
 
-from cadica.config import LABEL_MAP, SAMPLED_FRAMES_PATH, SELECTED_ROOT
+from cadica.config import (
+    LABEL_MAP,
+    SAMPLED_FRAMES_PATH,
+    SELECTED_ROOT,
+    class_names_for,
+    label_for,
+)
 from cadica.data.transforms import build_eval_transform
 
 _REQUIRED_COLUMNS = {"image_path", "severity", "patient_id"}
@@ -49,6 +55,7 @@ class CADICADataset(Dataset):
         self,
         csv_path: str | Path | None = None,
         transform: Callable[[Image.Image], object] | None = None,
+        task: str = "3class",
     ) -> None:
         self.csv_path = Path(csv_path or SAMPLED_FRAMES_PATH)
         self.data = pd.read_csv(self.csv_path)
@@ -60,6 +67,8 @@ class CADICADataset(Dataset):
             )
 
         self.label_map = dict(LABEL_MAP)
+        self.task = task
+        self.class_names = class_names_for(task)
         self.transform = transform or default_transform()
 
     def __len__(self) -> int:
@@ -81,7 +90,7 @@ class CADICADataset(Dataset):
 
         return {
             "image": image,
-            "label": torch.tensor(self.label_map[severity], dtype=torch.long),
+            "label": torch.tensor(label_for(severity, self.task), dtype=torch.long),
             "patient_id": str(row["patient_id"]),
             "video_id": str(row["video_id"]) if "video_id" in row else "",
         }

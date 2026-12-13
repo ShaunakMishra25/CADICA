@@ -18,6 +18,7 @@ from sklearn.metrics import (
     f1_score,
     mean_absolute_error,
     precision_recall_fscore_support,
+    roc_auc_score,
 )
 
 from cadica.config import CLASS_NAMES, N_SPLITS, RESULTS_DIR
@@ -34,11 +35,24 @@ def predictions_path(run_tag: str, fold: int, variant: str = "last") -> Path:
     return RESULTS_DIR / f"{stem}.csv"
 
 
+def probability_columns(predictions: pd.DataFrame) -> list[str]:
+    """Return the ``p_<class>`` columns in class-index order."""
+    return [column for column in predictions.columns if column.startswith("p_")]
+
+
 def fold_metrics(predictions: pd.DataFrame) -> dict[str, float]:
-    """Compute patient-level metrics for one fold's prediction table."""
+    """Compute patient-level metrics for one fold's prediction table.
+
+    Class names are read from the ``p_<class>`` columns, so the same function
+    handles the three-class and binary tasks. When a ``p_>70%`` column exists,
+    the obstructive-disease AUC is reported as well.
+    """
     y_true = predictions["actual"].astype(int)
     y_pred = predictions["predicted"].astype(int)
-    labels = list(range(len(CLASS_NAMES)))
+
+    probability_columns_ = probability_columns(predictions)
+    class_names = [column[2:] for column in probability_columns_] or list(CLASS_NAMES)
+    labels = list(range(len(class_names)))
 
     precision, recall, f1, support = precision_recall_fscore_support(
         y_true,
@@ -62,7 +76,16 @@ def fold_metrics(predictions: pd.DataFrame) -> dict[str, float]:
         "ordinal_mae": float(mean_absolute_error(y_true, y_pred)),
     }
 
-    for index, class_name in enumerate(CLASS_NAMES):
+    if ">70%" in class_names and probability_columns_:
+        positive = class_names.index(">70%")
+        target = (y_true == positive).astype(int)
+        scores = predictions[probability_columns_[positive]].astype(float)
+        if 0 < target.sum() < len(target):
+            metrics["auc_obstructive"] = float(roc_auc_score(target, scores))
+        else:
+            metrics["auc_obstructive"] = float("nan")
+
+    for index, class_name in enumerate(class_names):
         metrics[f"precision_{class_name}"] = float(precision[index])
         metrics[f"recall_{class_name}"] = float(recall[index])
         metrics[f"f1_{class_name}"] = float(f1[index])
@@ -155,7 +178,14 @@ def main() -> None:
 
     headline = summary[
         summary["metric"].isin(
-            ["accuracy", "balanced_accuracy", "macro_f1", "qwk", "ordinal_mae"]
+            [
+                "accuracy",
+                "balanced_accuracy",
+                "macro_f1",
+                "qwk",
+                "ordinal_mae",
+                "auc_obstructive",
+            ]
         )
     ]
 

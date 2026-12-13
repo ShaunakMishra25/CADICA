@@ -27,7 +27,7 @@ from cadica.config import (
 )
 from cadica.data import CADICADataset, build_eval_transform
 from cadica.evaluation import AGGREGATION_MODES
-from cadica.models import CADICACNN
+from cadica.models import build_model
 
 
 def parse_args() -> argparse.Namespace:
@@ -102,7 +102,11 @@ def main() -> None:
         checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
         config = checkpoint.get("config", {})
 
-        model = CADICACNN(num_classes=len(CLASS_NAMES))
+        model = build_model(
+            backbone=config.get("backbone", "cnn"),
+            num_classes=len(config.get("class_names", CLASS_NAMES)),
+            pretrained=False,
+        )
         model.load_state_dict(checkpoint["model_state_dict"])
         model.to(device)
 
@@ -111,6 +115,7 @@ def main() -> None:
             transform=build_eval_transform(
                 intensity_norm=config.get("intensity_norm", "none")
             ),
+            task=config.get("task", "3class"),
         )
 
         loader = DataLoader(
