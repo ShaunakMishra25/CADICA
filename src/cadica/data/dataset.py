@@ -83,4 +83,5 @@ class CADICADataset(Dataset):
             "image": image,
             "label": torch.tensor(self.label_map[severity], dtype=torch.long),
             "patient_id": str(row["patient_id"]),
+            "video_id": str(row["video_id"]) if "video_id" in row else "",
         }

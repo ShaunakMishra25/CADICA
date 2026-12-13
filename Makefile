@@ -4,10 +4,11 @@ EPOCHS ?= 60
 BATCH_SIZE ?= 16
 RUN_TAG ?= baseline
 VARIANT ?= last
+AGGREGATION ?= video_max
 FOLDS ?= 1 2 3 4 5
 EXTRA ?= --no-early-stopping
 
-.PHONY: install install-dev test lint folds sample prepare verify pipeline train train-all train-fixed aggregate clean
+.PHONY: install install-dev test lint folds sample prepare verify pipeline train train-all train-fixed evaluate aggregate clean
 
 install:
 	$(PYTHON) -m pip install -e .
@@ -54,6 +55,11 @@ train-all:
 
 aggregate:
 	cadica-aggregate --run-tag $(RUN_TAG) --variant $(VARIANT)
+
+# Re-score saved checkpoints with a chosen patient pooling rule, no retraining.
+evaluate:
+	cadica-evaluate --run-tag $(RUN_TAG) --variant $(VARIANT) \
+		--aggregation $(AGGREGATION)
 
 clean:
 	rm -rf .pytest_cache .ruff_cache build dist *.egg-info

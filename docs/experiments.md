@@ -26,15 +26,17 @@ Status: **accepted** — protocol decided 2026-11-24.
 | Split | Patient-level stratified 5-fold, seed 42 | frozen |
 | Unit of analysis | Patient (mean of frame probabilities) | frozen |
 | Input | 512×512 grayscale → RGB, resize 224×224 | frozen |
-| Eval transform | resize + tensor, deterministic | frozen |
-| Train transform | affine ±7°, translate 5%, scale 0.95–1.05, brightness/contrast 0.15, Gaussian noise std 0.02 p=0.5 | accepted |
+| Eval transform | resize + tensor + per-image standardize, deterministic | frozen |
+| Train transform | none by default (`--augment` opt-in): affine ±7°, translate 5%, scale 0.95–1.05, brightness/contrast 0.15, Gaussian noise std 0.02 p=0.5 | accepted |
+| Intensity normalization | per-image z-score (`--intensity-norm standardize`) | adopted (D-013) |
 | Horizontal flip | disabled (p=0.0) | provisional |
 | Epochs | 60 maximum; `min_epochs=20` before early stopping may fire | accepted |
 | Optimizer | Adam, lr 1e-3, batch 16 | accepted |
-| Imbalance handling | `WeightedRandomSampler` (patient- and class-balanced) | frozen for baseline |
+| Imbalance handling | class-weighted CE on patient-level counts, **no sampler** (`--loss weighted_ce --sampler none`) | adopted (D-013) |
 | LR schedule | `ReduceLROnPlateau`, `mode=max`, factor 0.3, patience 3, min_lr 1e-6 | accepted |
 | Early stopping | patience 10, `min_delta=0.02`, `min_epochs=20`, enabled by default | accepted |
 | Monitored metric | patient-level macro F1 | accepted |
+| Patient pooling | `--eval-aggregation video_max`: mean within each video, elementwise max across videos | adopted (D-014) |
 | Headline metric | patient-level macro F1 and balanced accuracy, mean ± std | frozen |
 | Reporting | **last epoch (fixed budget)** is the headline; **best epoch** is reported as secondary and restores best weights | accepted |
 
@@ -197,6 +199,53 @@ boundaries.
 **Consequences:** aggregation emits QWK and MAE alongside macro F1; macro F1 stays the
 primary metric for comparability with E1/E2.
 
+### D-013 — Adopt per-image standardization + class-weighted CE as the default recipe
+
+**Status:** accepted (2026-11-25); **effect not replicated**, see §4.4 and the note below
+**Note (2026-11-25, after §4.4):** on seed 137 E9 scored 0.354 macro F1 against E1's 0.465,
+and the paired two-seed difference is −0.004 ± 0.189. The defaults are kept because no
+configuration is reliably better and weighting avoids the sampler's over-prediction of the
+rarest class, **not** because E9 is proven superior. Do not cite D-013 as evidence that
+normalization or weighting improves accuracy.
+**Context:** E7–E10 (D-010, D-011) were compared under the frozen fixed-budget protocol.
+E9 — per-image standardization, class-weighted CE, no sampler, no augmentation — won the
+headline comparison: macro F1 0.514 ± 0.119 vs 0.411 ± 0.187 (E1), accuracy 0.714 vs 0.544,
+balanced accuracy 0.553 vs 0.424, ordinal MAE 0.381 vs 0.575.
+**Decision:** make E9 the CLI defaults: `--intensity-norm standardize`,
+`--loss weighted_ce`, `--sampler none`, `--augment` off. Baselines remain reproducible by
+passing `--intensity-norm none --loss ce --sampler balanced --no-augment` (E1) or `--augment`
+(E2).
+**Alternatives rejected:** E10 focal loss (headline macro F1 0.381, below E9; its strong
+best-epoch table 0.720 ± 0.160 is selection-biased and not a fixed-budget result);
+E1 sampler-only baseline (loses on macro F1, balanced accuracy, accuracy and ordinal MAE);
+E8 normalization + augmentation (degenerate: train loss stalled near 0.85, accuracy 0.119).
+**Why rejected:** none of them beat E9 on the pre-registered headline metric.
+**Consequences:** `--augment` is now opt-in, so previously documented commands that relied on
+augmentation being on must pass it explicitly. Augmentation remains available and documented
+as a negative result on this cohort rather than removed. E9 nearly never predicts `<20%`
+(recall 0.10), so the rarest class is still unsolved; that is the next target (E11+).
+
+### D-014 — Pool each video separately before combining, and match pooling to the label
+
+**Status:** accepted (2026-11-25), supersedes the implicit "mean all frames" rule
+**Context:** The label is the patient's maximum stenosis across vessels, but every reported
+run pooled all validation frames from all videos into one patient vector. A `>70%` patient
+also has videos of healthy vessels, so severe-video evidence was diluted. A re-scoring of
+existing checkpoints (no retraining) measured `video_max` — mean within each video, then
+elementwise maximum across videos — against the historical `patient_mean`.
+**Decision:** add `--eval-aggregation {patient_mean,video_mean,video_max}`, default
+`video_max`, and a `cadica-evaluate` CLI that rewrites patient predictions from saved
+checkpoints under a chosen pooling rule.
+**Alternatives rejected:** `patient_mean` (dilutes the diseased vessel, higher fold
+variance); `video_top` (use only the most confident video) — it scored lower and discards
+evidence from the other videos.
+**Why rejected:** they are less faithful to a maximum-involvement label.
+**Consequences:** pooling changes the reported numbers, so runs before D-014 are
+`patient_mean` and must say so. Empirically the gain is small and seed-dependent
+(§4.4): pooled macro F1 0.425 → 0.460 for E9 but 0.438 → 0.425 for E1, and the paired
+difference stays inside noise. The reliable effect is **lower fold variance** (E1 std
+0.186 → 0.078). Adopt it for correctness and stability, not as a performance claim.
+
 ---
 
 ## 3. Change log
@@ -213,13 +262,21 @@ primary metric for comparability with E1/E2.
 | 2026-11-24 | Environment verified: CUDA available, full test suite green, 5-fold smoke run end-to-end, aggregation for both variants | outside the repo | Close environment setup | torch 2.15.0+cu132, torchvision 0.29.2+cu132, RTX 4050 detected; `pytest` 44 passed; ruff clean on `src` and `tests` |
 | 2026-11-25 | Ran E1 (no augmentation) and E2 (augmentation): 5 folds, 60 epochs, seed 42, `num_workers=4`, early stopping off; aggregated `last` and `best` variants | outputs ignored under `results/` and `checkpoints/` | D-008, D-009 | 10 fold runs completed; 5/5 folds aggregated per condition; numbers in §4.1 |
 | 2026-11-25 | Logged diagnosis of the low scores and added decisions D-010 (per-image intensity normalization), D-011 (loss-based imbalance handling), D-012 (ordinal metrics) | `docs/experiments.md` | Explain E1/E2 before changing code | n/a (analysis of existing runs) |
+| 2026-11-25 | Implemented D-010/D-011/D-012: `PerImageStandardize`, `--intensity-norm`, `--loss {ce,weighted_ce,focal}`, `--sampler {balanced,none}`, patient-level class weights, `FocalLoss`, QWK and ordinal MAE in aggregation | `src/cadica/data/transforms.py`, `src/cadica/data/__init__.py`, `src/cadica/models/losses.py` (new), `src/cadica/models/__init__.py`, `src/cadica/cli/train.py`, `src/cadica/cli/aggregate.py`, `tests/test_transforms.py`, `tests/test_losses.py` (new), `tests/test_train.py`, `tests/test_aggregate.py` | D-010, D-011, D-012 | `pytest`: 52 passed; ruff clean; one-epoch smoke runs for all three modes |
+| 2026-11-25 | Ran E7–E10 (normalization, normalization + augmentation, weighted CE, focal loss): 5 folds, 60 epochs, seed 42, early stopping off | outputs ignored under `results/` and `checkpoints/` | D-010, D-011 | 20 fold runs completed; 4/4 conditions aggregated for `last` and `best`; numbers in §4.3 |
+| 2026-11-25 | Adopted E9 as the CLI default recipe: `--intensity-norm standardize`, `--loss weighted_ce`, `--sampler none`, `--augment` off | `src/cadica/cli/train.py`, `docs/experiments.md`, `README.md` | D-013 | defaults asserted by `tests/test_train.py`; baseline recipes remain reproducible via explicit flags |
+| 2026-11-25 | Ran the second seed for E1 and E9 (`--seed 137`) | outputs ignored under `results/` and `checkpoints/` | D-009 | 10 fold runs; E9 did not replicate (§4.4) |
+| 2026-11-25 | Added patient pooling modes, `video_id` on dataset batches, `--eval-aggregation`, and a `cadica-evaluate` CLI that re-scores saved checkpoints without retraining | `src/cadica/evaluation.py` (new), `src/cadica/data/dataset.py`, `src/cadica/cli/train.py`, `src/cadica/cli/evaluate.py` (new), `pyproject.toml`, `tests/test_evaluation.py` (new), `tests/test_dataset.py` | D-014 | `pytest`: 59 passed; re-scored 4 run tags × 5 folds from existing checkpoints |
+| 2026-11-25 | Re-scored all two-seed checkpoints with `video_max` and logged the result: variance down, ordering unchanged | `results/*_vmax_*` (ignored) | D-014 | §4.4; `cadica-aggregate --run-tag <tag>_vmax` |
 
 ### Pending changes (not implemented yet)
 
 | Planned change | Reason | Depends on |
 |---|---|---|
-| Class-weighted / focal loss ablation | D-007 | §5 |
-| Pretrained backbone | largest expected gain | separate phase |
+| Ordinal / binary `>70%` task with threshold tuning on training folds | AUC 0.83 means the ranking is there; 3-class argmax discards it (§4.4) | none — highest expected value |
+| Pretrained backbone at 224² | from-scratch 4-block CNN on 42 patients is the capacity bottleneck | needs torchvision weights downloaded |
+| Rare-class strategy (`<20%` recall ≤ 0.30 everywhere) | the one class no configuration learned | after the task reframing |
+| Perimeter of the negative result on augmentation | E8 shows scheduler interaction, not augmentation alone | needs `--scheduler none` control |
 
 ---
 
@@ -236,10 +293,14 @@ Add one row per condition actually run. Never overwrite a row; add a new one.
 | E4 | | class-weighted loss | 5 | 2 | 60 epochs, last | on | no sampler | | | D-007 |
 | E5 | | sampler + class weights | 5 | 2 | 60 epochs, last | on | both | | | over-correction check |
 | E6 | | horizontal flip | 5 | 2 | 60 epochs, last | on | flip p=0.5 | | | only if D-003 revisited |
-| E7 | 2026-11-25 | intensity norm, no aug | 5 | 1 (s42) | 60 epochs, last | off | standardize, sampler | | | D-010 |
-| E8 | 2026-11-25 | intensity norm + aug | 5 | 1 (s42) | 60 epochs, last | on | standardize, sampler | | | D-010 |
-| E9 | 2026-11-25 | weighted CE, no sampler | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce | | | D-011 |
-| E10 | 2026-11-25 | focal, no sampler | 5 | 1 (s42) | 60 epochs, last | off | standardize, focal gamma=2 | | | D-011 |
+| E7 | 2026-11-25 | intensity norm, no aug | 5 | 1 (s42) | 60 epochs, last | off | standardize, sampler | 0.363 ± 0.099 | 0.411 ± 0.157 | best 0.511 ± 0.099; D-010 |
+| E8 | 2026-11-25 | intensity norm + aug | 5 | 1 (s42) | 60 epochs, last | on | standardize, sampler | 0.079 ± 0.080 | 0.178 ± 0.180 | degenerate: never fit; D-010 |
+| E9 | 2026-11-25 | weighted CE, no sampler | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce | **0.514 ± 0.119** | **0.553 ± 0.144** | best 0.608 ± 0.196; **adopted, D-013** |
+| E10 | 2026-11-25 | focal, no sampler | 5 | 1 (s42) | 60 epochs, last | off | standardize, focal gamma=2 | 0.381 ± 0.092 | 0.456 ± 0.144 | best 0.720 ± 0.160; D-011 |
+| E11 | 2026-11-25 | E1 baseline, second seed | 5 | s137 | 60 epochs, last | off | none, CE, sampler | 0.465 ± 0.203 | 0.471 ± 0.261 | D-009 confirmation |
+| E12 | 2026-11-25 | E9 recipe, second seed | 5 | s137 | 60 epochs, last | off | standardize, weighted_ce | 0.354 ± 0.100 | 0.387 ± 0.144 | D-009 confirmation; E9 did not replicate |
+| E13 | 2026-11-25 | E1 + `video_max` pooling | 5 | s42, s137 | re-score, last | off | D-014 | 0.425 ± 0.078 | 0.476 ± 0.139 | no retraining; variance down |
+| E14 | 2026-11-25 | E9 + `video_max` pooling | 5 | s42, s137 | re-score, last | off | D-014 | 0.460 ± 0.138 | 0.524 ± 0.135 | no retraining |
 
 Results must be produced by the aggregation script so the numbers are reproducible.
 
@@ -370,21 +431,119 @@ ordinal metrics; and expect a pretrained backbone to matter more than augmentati
 
 ---
 
+## 4.3 E7–E10 — preprocessing and loss comparison, seed 42 (2026-11-25)
+
+All four conditions: five folds, 60 epochs, `--no-early-stopping`, seed 42, last epoch.
+Only one factor differs from the E1/E2 pair in each row.
+
+**Headline — last epoch, fixed budget:**
+
+| Run | Intensity norm | Loss | Sampler | Aug | Accuracy | Bal. acc | Macro F1 | QWK | Ord. MAE |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|
+| E1 | none | CE | balanced | off | 0.544 ± 0.133 | 0.424 ± 0.236 | 0.411 ± 0.187 | 0.418 | 0.575 |
+| E2 | none | CE | balanced | on | 0.525 ± 0.068 | 0.456 ± 0.135 | 0.360 ± 0.066 | 0.357 | 0.542 |
+| E7 | standardize | CE | balanced | off | 0.619 ± 0.058 | 0.411 ± 0.157 | 0.363 ± 0.099 | 0.406 | 0.428 |
+| E8 | standardize | CE | balanced | on | 0.119 ± 0.106 | 0.178 ± 0.180 | 0.079 ± 0.080 | −0.003 | 1.164 |
+| **E9** | **standardize** | **weighted CE** | **none** | **off** | **0.714 ± 0.065** | **0.553 ± 0.144** | **0.514 ± 0.119** | 0.377 | **0.381** |
+| E10 | standardize | focal γ=2 | none | off | 0.644 ± 0.071 | 0.456 ± 0.144 | 0.381 ± 0.092 | 0.408 | 0.425 |
+
+**Per-class recall, last epoch:**
+
+| Run | `<20%` | `20-50%` | `>70%` |
+|---|---:|---:|---:|
+| E1 | 0.30 | 0.30 | 0.67 |
+| E7 | 0.00 | 0.40 | 0.83 |
+| E9 | 0.10 | 0.70 | 0.86 |
+| E10 | 0.00 | 0.50 | 0.87 |
+
+Observations:
+
+- **E9 wins the pre-registered headline** on macro F1, balanced accuracy, accuracy, and
+  ordinal MAE. Adopted as the default recipe (D-013).
+- **Normalization alone (E7) does not help macro F1** (0.363 vs 0.411) but improves accuracy,
+  ordinal MAE, and `>70%` recall. It mostly removes the shortcut and re-balances errors.
+- **Normalization plus augmentation (E8) is degenerate, not merely worse.** Train loss stalls
+  near 0.85 while `ReduceLROnPlateau` cuts the LR to 1e-6 by epoch 40, so the model never
+  fits and then cannot recover. The interaction is: augmentation prevents early progress →
+  plateau scheduler starves the LR. E8 is evidence about a bad combination, not about
+  augmentation in isolation.
+- **Weighting beats sampling.** E9 swaps the sampler for class-weighted CE at the same
+  augmentation and normalization setting, and gains +0.15 macro F1 and +0.14 balanced
+  accuracy over E7. The sampler was over-correcting at convergence (§4.2e).
+- **Focal loss (E10) is not better than weighted CE on the fixed budget**, though its
+  best-epoch table is the strongest of all runs (0.720 ± 0.160). That table is
+  selection-biased (best epochs 6–16 out of 60) and must not be headlined.
+- **The rarest class is still unsolved in every configuration** (`<20%` recall ≤ 0.30).
+  Six patients is simply too few for this model at this budget.
+
+---
+
+## 4.4 Two-seed confirmation and pooling study (2026-11-25)
+
+The seed-42 win for E9 did **not** replicate. Command pattern:
+`cadica-train --fold <k> --epochs 60 --batch-size 16 --num-workers 4 --seed <s>
+--run-tag <tag> --no-early-stopping`, then `cadica-aggregate`.
+
+**Last epoch, fixed budget, `patient_mean` (the historical rule):**
+
+| Condition | seed 42 | seed 137 | Pooled (10 fold-runs) | Paired E9 − E1 |
+|---|---:|---:|---:|---:|
+| E1 no aug | 0.411 ± 0.187 | 0.465 ± 0.203 | **0.438 ± 0.186** | |
+| E9 norm + weighted CE | 0.514 ± 0.119 | 0.354 ± 0.100 | **0.434 ± 0.134** | −0.004 ± 0.189 (E9 wins 6/10 folds) |
+
+**Last epoch, fixed budget, `video_max` (D-014):**
+
+| Condition | seed 42 | seed 137 | Pooled (10 fold-runs) | Paired E9 − E1 |
+|---|---:|---:|---:|---:|
+| E1 no aug | 0.415 ± 0.094 | 0.435 ± 0.068 | **0.425 ± 0.078** | |
+| E9 norm + weighted CE | 0.531 ± 0.113 | 0.389 ± 0.132 | **0.460 ± 0.138** | +0.035 ± 0.150 (E9 wins 5/10 folds) |
+
+Conclusions, stated conservatively:
+
+- **No configuration beats the baseline reliably.** The paired difference is ±0.15–0.19
+  per fold, larger than any effect measured so far. The seed-42 E9 "win" (+0.10) became
+  −0.11 on seed 137.
+- **The one stable, large signal is ranking, not classification.** ROC AUC for `>70%` vs
+  rest is 0.80–0.84 in **every** run, seed, and pooling rule (E1 and E9 alike, five folds
+  each). At threshold 0.5 that already gives 0.78 accuracy and 0.79 balanced accuracy for
+  the binary question.
+- **The 3-class argmax is throwing that away.** In a patient vector with
+  `p(<20%) = 0.40, p(20-50%) = 0.35, p(>70%) = 0.25`, the patient is ranked as clearly
+  non-obstructive but is labelled `<20%`, so macro F1 scores the decision boundary rather
+  than the ranking quality.
+- **Pooling matters more for variance than for the mean.** `video_max` cuts E1's fold
+  standard deviation from 0.186 to 0.078 and lifts E9's mean by +0.026, but it does not
+  change the ordering of the two conditions.
+- **The ceiling is data and label design, not augmentation or loss.** 42 patients, 6 in the
+  rarest class, and a patient-level maximum label on frame-level inputs.
+
+Implications: stop tuning augmentation/loss on this cohort. Either change the task to one
+the data supports (ordinal or binary `>70%` with threshold selection on the training folds),
+or change the model (pretrained backbone), or both. Report AUC and QWK alongside macro F1 so
+partial credit for ordinal ranking is visible.
+
+---
+
 ## 5. Planned experiment matrix and run order
 
-1. **Smoke test (fold 1, 1 seed).** Augmented, 60 epochs, ES on. Confirm the loss falls,
-   LR reductions fire, ES does not stop before `min_epochs`, and the best checkpoint
-   restores correctly.
-2. **E1 vs E2, all folds, 2 seeds, fixed budget.** Accept fixed-budget last-epoch as the
-   headline (D-008). This answers "does augmentation help?".
-3. **E3 secondary.** Same runs with ES enabled, reported separately.
-4. **Only after E1/E2:** one imbalance mechanism at a time (E4, E5), then flips (E6) only if
-   a reason appears.
-5. **Then** move to modeling changes (pretrained backbone), which are expected to matter
-   more than any of the above.
+Status as of 2026-11-25: steps 1–4 are done for seed 42; step 5 is next.
 
-Cost note: 5 folds × 2 conditions × 2 seeds × 60 epochs is 20 runs. Run the smoke test
-before launching the full matrix.
+1. ~~**Smoke test (fold 1, 1 seed).**~~ done — see §3.
+2. ~~**E1 vs E2, all folds, fixed budget** (D-008).~~ done (§4.1): augmentation does not
+   help; both differences sit inside fold noise.
+3. **E3 secondary.** Same runs with ES enabled, reported separately. Still open; lower
+   priority now that the fixed-budget ordering is stable.
+4. ~~**One imbalance mechanism at a time** (E4/E5 equivalent).~~ superseded by E7–E10
+   (§4.3). Result: weighting beats sampling; normalization + augmentation is degenerate.
+5. ~~**Confirm the adopted recipe on a second seed** (D-009): E1 and E9 with `--seed 137`.~~
+   done (§4.4): **no replication**; the two conditions are indistinguishable.
+6. **Reframe the target.** Add a binary `>70%` head and an ordinal metric/threshold rule,
+   since AUC ≈ 0.83 already exists. This is the next experiment and needs no new data.
+7. **Then** move to modeling changes (pretrained backbone), which are expected to matter
+   more than any loss or augmentation tuning.
+
+Cost note: 5 folds × 2 conditions × 60 epochs is 10 runs at roughly 6 min/fold, about
+1 hour per seed pair on the RTX 4050.
 
 ---
 

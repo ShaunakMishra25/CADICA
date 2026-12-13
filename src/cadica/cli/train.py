@@ -30,6 +30,7 @@ from cadica.config import (
     val_fold_path,
 )
 from cadica.data import CADICADataset, build_eval_transform, build_train_transform
+from cadica.evaluation import AGGREGATION_MODES, aggregate_frame_probabilities
 from cadica.models import CADICACNN, FocalLoss
 
 # --------------------------------------------------
@@ -168,25 +169,32 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--intensity-norm",
         choices=("none", "standardize"),
-        default="none",
+        default="standardize",
         help=(
             "Per-image intensity normalization applied to both splits. "
-            "'standardize' removes per-frame exposure differences."
+            "'standardize' removes per-frame exposure differences and is the "
+            "adopted default (E9, D-013); use 'none' for the E1 baseline."
         ),
     )
 
     parser.add_argument(
         "--sampler",
         choices=("balanced", "none"),
-        default="balanced",
-        help="'balanced' uses the patient- and class-balanced WeightedRandomSampler.",
+        default="none",
+        help=(
+            "'balanced' uses the patient- and class-balanced WeightedRandomSampler. "
+            "Defaults to 'none' because loss weighting is used instead (D-011)."
+        ),
     )
 
     parser.add_argument(
         "--loss",
         choices=("ce", "weighted_ce", "focal"),
-        default="ce",
-        help="Cross-entropy, class-weighted cross-entropy, or focal loss.",
+        default="weighted_ce",
+        help=(
+            "Cross-entropy, class-weighted cross-entropy, or focal loss. "
+            "'weighted_ce' is the adopted default (E9, D-013)."
+        ),
     )
 
     parser.add_argument(
@@ -196,6 +204,17 @@ def parse_args() -> argparse.Namespace:
         help="Focusing parameter for focal loss.",
     )
 
+    parser.add_argument(
+        "--eval-aggregation",
+        choices=AGGREGATION_MODES,
+        default="video_max",
+        help=(
+            "How frame probabilities are pooled per patient. 'video_max' matches "
+            "the patient-level maximum-stenosis label; 'patient_mean' reproduces "
+            "runs made before D-014."
+        ),
+    )
+
     # --------------------------------------------------
     # Augmentation (training split only)
     # --------------------------------------------------
@@ -203,8 +222,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--augment",
         action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Apply on-the-fly augmentation to training frames.",
+        default=False,
+        help=(
+            "Apply on-the-fly augmentation to training frames. Off by default: "
+            "augmentation has not helped on this cohort (E2, E8; D-013)."
+        ),
     )
 
     parser.add_argument(
@@ -319,17 +341,21 @@ def evaluate_patient_level(
     model: nn.Module,
     loader: DataLoader,
     device: torch.device,
+    aggregation: str = "video_max",
 ) -> dict[str, dict[str, object]]:
     """
     Predict each frame independently.
 
-    Average frame probabilities belonging to the same patient.
-    Return one prediction per patient.
+    Pool frame probabilities into one prediction per patient. ``video_max``
+    pools within each video and then takes the elementwise maximum across
+    videos, which matches the patient-level "maximum stenosis" label. Use
+    ``patient_mean`` to reproduce runs made before D-014.
     """
 
     model.eval()
 
-    patient_predictions = {}
+    patient_frames: dict[str, dict[str, list[np.ndarray]]] = {}
+    patient_labels: dict[str, int] = {}
 
     with torch.no_grad():
         for batch in loader:
@@ -341,27 +367,27 @@ def evaluate_patient_level(
             probabilities = torch.softmax(
                 outputs,
                 dim=1,
-            ).cpu()
+            ).cpu().numpy()
 
             for index, patient_id in enumerate(batch["patient_id"]):
-                if patient_id not in patient_predictions:
-                    patient_predictions[patient_id] = {
-                        "probabilities": [],
-                        "label": int(labels[index].item()),
-                    }
-
-                patient_predictions[patient_id]["probabilities"].append(
+                video_id = (
+                    str(batch["video_id"][index]) if "video_id" in batch else ""
+                )
+                patient_frames.setdefault(patient_id, {}).setdefault(video_id, []).append(
                     probabilities[index]
                 )
+                patient_labels[patient_id] = int(labels[index].item())
 
     results = {}
 
-    for patient_id, result in patient_predictions.items():
-        average_probability = torch.stack(result["probabilities"]).mean(dim=0)
+    for patient_id, frames_by_video in patient_frames.items():
+        average_probability = aggregate_frame_probabilities(
+            frames_by_video, mode=aggregation
+        )
 
         results[patient_id] = {
-            "label": result["label"],
-            "prediction": int(average_probability.argmax().item()),
+            "label": patient_labels[patient_id],
+            "prediction": int(average_probability.argmax()),
             "probabilities": average_probability.tolist(),
         }
 
@@ -521,6 +547,7 @@ def main() -> None:
     if args.loss == "focal":
         print(f"  focal gamma={args.focal_gamma}")
     print(f"Intensity normalization: {args.intensity_norm}")
+    print(f"Eval aggregation: {args.eval_aggregation}")
 
     if args.scheduler == "plateau":
         print(f"  factor={args.lr_factor} patience={args.lr_patience} min_lr={args.min_lr}")
@@ -707,6 +734,7 @@ def main() -> None:
             model,
             val_loader,
             device,
+            aggregation=args.eval_aggregation,
         )
 
         val_metrics = calculate_metrics(val_results)
@@ -795,6 +823,7 @@ def main() -> None:
         model,
         val_loader,
         device,
+        aggregation=args.eval_aggregation,
     )
 
     last_metrics = calculate_metrics(last_results)
@@ -809,6 +838,7 @@ def main() -> None:
         model,
         val_loader,
         device,
+        aggregation=args.eval_aggregation,
     )
 
     best_metrics = calculate_metrics(best_results)
@@ -898,6 +928,7 @@ def main() -> None:
         "loss": args.loss,
         "focal_gamma": args.focal_gamma if args.loss == "focal" else None,
         "class_weights": class_weights.tolist(),
+        "eval_aggregation": args.eval_aggregation,
         "augment": args.augment,
         "rotation_degrees": args.rotation_degrees,
         "translate": args.translate,

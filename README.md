@@ -147,13 +147,16 @@ cadica-train --fold 1 --epochs 10 --batch-size 16
 The trainer:
 
 - loads `data/folds/train_fold_<k>.csv` and `data/folds/val_fold_<k>.csv`;
-- balances classes **and** patients with `WeightedRandomSampler`;
-- augments only the training split (small rotation, translation, jitter, noise);
-- averages frame probabilities per patient before scoring;
+- standardizes each frame's intensity (per-image z-score) and weights the loss by
+  patient-level class frequency instead of oversampling;
+- augments only the training split when `--augment` is passed (off by default);
+- pools frame probabilities within each video, then takes the maximum across videos, to
+  match the patient-level "maximum stenosis" label;
 - schedules the learning rate with `ReduceLROnPlateau` on patient-level macro F1;
 - supports early stopping with a minimum-epoch guard;
-- reports patient-level accuracy, balanced accuracy, macro F1, a confusion matrix, and a
-  per-class classification report, for both the last and best epoch;
+- reports patient-level accuracy, balanced accuracy, macro F1, quadratic weighted kappa,
+  ordinal MAE, a confusion matrix, and a per-class classification report, for both the last
+  and best epoch;
 - writes outputs to the ignored `results/` and `checkpoints/` directories.
 
 `<tag>` is `--run-tag` (default `baseline`). Use a unique tag per condition and seed.
@@ -169,7 +172,16 @@ The trainer:
 | `results/<tag>_<variant>_summary.csv` | Mean ± std across folds |
 
 Useful options: `--run-tag`, `--seed`, `--lr`, `--num-workers`, `--device`, `--augment`,
-`--no-early-stopping`, `--es-patience`, `--es-min-epochs`, `--scheduler`.
+`--no-early-stopping`, `--es-patience`, `--es-min-epochs`, `--scheduler`,
+`--intensity-norm {none,standardize}`, `--loss {ce,weighted_ce,focal}`,
+`--sampler {balanced,none}`, `--eval-aggregation {patient_mean,video_mean,video_max}`.
+
+Re-score saved checkpoints under a different pooling rule without retraining:
+
+```bash
+cadica-evaluate --run-tag e1_noaug_s42 --variant last --aggregation video_max
+cadica-aggregate --run-tag e1_noaug_s42_vmax --variant last
+```
 
 For the fixed-budget comparison protocol, disable early stopping so the last epoch is not
 selected on the validation fold:

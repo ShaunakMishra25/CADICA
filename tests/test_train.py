@@ -18,6 +18,17 @@ def test_train_cli_is_importable() -> None:
     assert callable(train.evaluate_patient_level)
 
 
+def test_default_recipe_matches_adopted_configuration(monkeypatch) -> None:
+    monkeypatch.setattr("sys.argv", ["cadica-train"])
+    args = train.parse_args()
+
+    assert args.intensity_norm == "standardize"
+    assert args.loss == "weighted_ce"
+    assert args.sampler == "none"
+    assert args.augment is False
+    assert args.eval_aggregation == "video_max"
+
+
 def test_build_sampler_weights_every_frame() -> None:
     train_df = pd.DataFrame(
         {

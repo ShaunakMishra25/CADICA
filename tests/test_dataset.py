@@ -26,6 +26,7 @@ def test_dataset_item_shape_and_label(
     assert sample["label"].dtype == torch.long
     assert int(sample["label"]) == LABEL_MAP[manifest.iloc[index]["severity"]]
     assert sample["patient_id"] == manifest.iloc[index]["patient_id"]
+    assert sample["video_id"] == manifest.iloc[index]["video_id"]
 
 
 def test_dataset_length_matches_manifest(
