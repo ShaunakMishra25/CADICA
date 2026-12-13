@@ -358,6 +358,7 @@ any gain would need external validation before being believed.
 | 2026-12-13 | Changed the `--task` default to `binary` on the two-seed evidence; three-class stays available via `--task 3class` | `src/cadica/cli/train.py`, `tests/test_train.py`, `README.md` | D-015 | `pytest` asserts the default; pre-2026-12-13 runs remain three-class |
 | 2026-12-13 | Added `docs/progress.md`, a chronological reviewer-facing record with the evidence standard, timeline, ruled-out table, limitations, and reproduction commands | `docs/progress.md` (new), `README.md` | — | every experiment E1–E18 and the oversampling analysis are summarised there; future changes get an entry on the day they happen |
 | 2026-12-13 | Recorded D-017: oversampling and class-weighted loss are the same mechanism in expectation; kept weighting, noted the untested binary+sampler corner | `docs/experiments.md`, `docs/progress.md` | D-017 | analytic, no new run |
+| 2026-12-14 | Corrected the brightness-shortcut note: per-image standardization removes absolute brightness, so the 78.6% threshold shortcut applies only to un-normalized (E1/E2) frames and cannot reach E15–E18 | `docs/experiments.md` §4.2c, `docs/progress.md` Limitations | D-010 | code check: `PerImageStandardize` subtracts the per-channel mean; E18 logs `Intensity normalization: standardize` |
 
 ### Pending changes (not implemented yet)
 
@@ -504,6 +505,14 @@ E1 fits the training data and leans on the exposure difference. E2 never fits
 (0.87 ≈ barely below `ln 3 = 1.10`), becomes uncertain, and collapses toward `20-50%`.
 So E1 vs E2 currently measures "the model uses an exposure shortcut and photometric
 augmentation destroys it", not "augmentation helps or hurts".
+
+> **Correction (2026-12-14).** The numbers above describe the **un-normalized** frames used by
+> E1/E2 (`--intensity-norm none`). The adopted recipe applies per-image standardization,
+> which subtracts each frame's own mean, so absolute brightness is removed before the network
+> sees it and the documented threshold shortcut cannot be used by E15–E18. What remains open
+> is whether contrast/structure differences that survive standardization still carry class
+> information. AUC being unchanged between normalized and un-normalized runs (≈0.85 both) is
+> suggestive, not proof, since a shortcut and real signal can both produce a high score.
 
 **d. The epoch budget overshoots the useful range.** Best epochs were 2, 3, 4, 11, 12 (E1)
 and 2, 2, 3, 10, 20 (E2). Sixty epochs is far past the point where the fold metric peaked.

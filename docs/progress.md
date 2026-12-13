@@ -211,9 +211,13 @@ macro F1 0.411 ± 0.187 at seed 42.
 - Each validation fold holds 8–9 patients, so one patient moves macro F1 by 0.11–0.33.
 - **The non-obstructive side is under-called**: binary recall 0.53–0.67 (`<=70%`) vs 0.75–0.83
   (`>70%`). Clinically the safer direction, but the main remaining error mode.
-- **A brightness shortcut exists.** `>70%` frames are systematically darker (mean intensity
-  124.8 vs 138.5–141.8); a single brightness threshold alone separates them at 78.6%. Some of
-  the signal is acquisition, not anatomy, and is not yet controlled for.
+- **The raw frames carry a brightness shortcut, but the adopted recipe neutralizes it.**
+  `>70%` frames are systematically darker (mean intensity 124.8 vs 138.5–141.8), and a single
+  brightness threshold alone separates them at 78.6% on **un-normalized** frames. The current
+  models apply per-image standardization, which subtracts each frame's own mean, so absolute
+  brightness cannot reach the network. Whether contrast/structure differences that survive
+  standardization still correlate with class is not yet quantified; AUC is ≈0.85 both with and
+  without normalization, which is suggestive but not proof either way.
 - Single centre, no external validation, no calibration of predicted probabilities.
 
 ---
@@ -222,9 +226,13 @@ macro F1 0.411 ± 0.187 at seed 42.
 
 1. **Attack the non-obstructive class** — softer class weights, or a threshold chosen on the
    training folds only (never the validation fold). Measure on balanced accuracy and AUC.
-2. **Quantify the brightness shortcut** — re-score with intensity standardisation plus a
-   brightness-matched control, to separate anatomy from acquisition.
-3. Optional: binary + `--sampler balanced` to close the oversampling question empirically.
+2. **Tighten the confidence interval with repeated cross-validation** — the current ±0.134
+   comes from one fixed set of folds trained twice. Reshuffling the folds tests whether the
+   result depends on a lucky split, and is the first thing a reviewer will ask for.
+3. **Close the brightness question quantitatively** — measure class-wise contrast statistics
+   *after* standardization, and re-score with a brightness-matched control, to separate anatomy
+   from acquisition.
+4. Optional: binary + `--sampler balanced` to close the oversampling question empirically.
 
 ---
 
