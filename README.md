@@ -4,9 +4,12 @@ A reproducible research pipeline for classifying coronary artery stenosis severi
 coronary angiographic video frames in the CADICA dataset: a patient-level, three-class
 benchmark built with PyTorch.
 
-> **Status:** data preparation, sampling, patient-level cross-validation, dataset,
-> baseline model, and a three-class training/evaluation CLI are implemented and tested.
-> See [Roadmap](#roadmap) for planned extensions.
+> **Status:** data preparation, sampling, patient-level cross-validation, dataset, model,
+> training/evaluation CLI, experiment log, and a validated binary formulation are implemented
+> and tested. See [Roadmap](#roadmap) for planned extensions.
+
+> **Looking for the results?** [`docs/progress.md`](docs/progress.md) is the reviewer-facing
+> chronological record: what was tried, what happened, and what is ruled out.
 
 ---
 
@@ -283,7 +286,8 @@ files are unavailable, so the suite also runs on a clean checkout.
 
 See [`docs/dataset.md`](docs/dataset.md) and [`docs/pipeline.md`](docs/pipeline.md) for
 details. Design rationale, the change log, and the experiment registry live in
-[`docs/experiments.md`](docs/experiments.md).
+[`docs/experiments.md`](docs/experiments.md); the chronological, reviewer-facing progress
+record lives in [`docs/progress.md`](docs/progress.md).
 
 ---
 

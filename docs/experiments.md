@@ -1,8 +1,9 @@
 # Experiments, decisions, and change log
 
 This file records **why** an approach was chosen over its alternatives, **what** changed in
-the code, and **what** was measured. It is the project's memory: `learnings.md` explains
-how the system works, this file explains why it is built that way and what we tried.
+the code, and **what** was measured. It is the project's memory. For the readable,
+chronological, reviewer-facing version — what was tried, what the result was, what is now
+ruled out — see [`progress.md`](progress.md).
 
 ## Rules
 
@@ -298,6 +299,34 @@ redistributes errors rather than adding information. The flag is kept for comple
 reproducibility, but **do not pursue bigger or pretrained backbones as a performance fix on
 this cohort.**
 
+### D-017 — Oversampling and class-weighted loss are the same mechanism; keep weighting
+
+**Status:** analysis accepted (2026-12-13), no new training run
+**Context:** Question raised whether oversampling the minority class during training until it
+matches the majority would improve results, i.e. whether the current weighted-CE recipe is
+leaving performance on the table.
+**Analysis:** For a sample drawn from class *c* with probability *p_c*, the expected gradient
+of unweighted cross-entropy equals the gradient of a loss weighted by *p_c*. Oversampling the
+minority to parity therefore *is* inverse-frequency weighting. The binary recipe already uses
+inverse-frequency patient weights (1.33 : 0.67, from 14 non-obstructive vs 28 obstructive
+patients), so the proposed rebalancing is already in effect, in the lower-variance form.
+Supporting three-class evidence: the original `WeightedRandomSampler` baseline lifted `<20%`
+recall from 0.10 to 0.30 but collapsed `20-50%` recall from 0.70 to 0.30, and macro F1 fell
+from 0.514 to 0.411 (E1 vs E9). No data is created by duplication; attention is only moved
+between classes.
+**Decision:** continue with class-weighted loss as the imbalance mechanism. Do not add
+image-level oversampling.
+**Alternatives considered:** random oversampling (equivalent to the sampler, already tested in
+the three-class setting); SMOTE-style synthesis (not meaningful for angiographic frames and
+would fabricate anatomy); minority-only augmentation (augmentation is already a negative
+result, E2/E8).
+**Consequences / open corner:** the *binary* task has never been run with the sampler, and
+there the minority (`<=70%`, 14 patients) is the under-called side (recall 0.67 vs 0.75), so a
+single `--sampler balanced` run is a fair confirmation rather than a repetition. Expected
+effect is small. A duplication-specific risk is that re-seeing frames from only 14 patients
+encourages patient memorisation; patient-level folds hide this from the validation score, so
+any gain would need external validation before being believed.
+
 ---
 
 ## 3. Change log
@@ -327,6 +356,8 @@ this cohort.**
 | 2026-12-13 | Recorded §4.5: binary task +0.08 balanced accuracy (4/5 folds); pretrained backbone adds nothing and hurts three-class; D-016 marked a negative result | `docs/experiments.md` | D-015, D-016 | `results/*_last_per_fold.csv` |
 | 2026-12-13 | Ran E18 (binary, `--seed 137`) and recorded §4.6: replication succeeded, pooled 0.695 ± 0.134, paired +0.171 [0.030, 0.292], 9/10 folds | outputs ignored under `results/` and `checkpoints/` | D-015 | first CI excluding zero in the project |
 | 2026-12-13 | Changed the `--task` default to `binary` on the two-seed evidence; three-class stays available via `--task 3class` | `src/cadica/cli/train.py`, `tests/test_train.py`, `README.md` | D-015 | `pytest` asserts the default; pre-2026-12-13 runs remain three-class |
+| 2026-12-13 | Added `docs/progress.md`, a chronological reviewer-facing record with the evidence standard, timeline, ruled-out table, limitations, and reproduction commands | `docs/progress.md` (new), `README.md` | — | every experiment E1–E18 and the oversampling analysis are summarised there; future changes get an entry on the day they happen |
+| 2026-12-13 | Recorded D-017: oversampling and class-weighted loss are the same mechanism in expectation; kept weighting, noted the untested binary+sampler corner | `docs/experiments.md`, `docs/progress.md` | D-017 | analytic, no new run |
 
 ### Pending changes (not implemented yet)
 
