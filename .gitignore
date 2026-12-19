@@ -22,6 +22,7 @@ data/raw/
 # Generated fold splits (regenerate with `make pipeline`)
 data/folds/train_fold_*.csv
 data/folds/val_fold_*.csv
+data/folds/repeated/
 
 # Model artifacts and experiment outputs
 checkpoints/*

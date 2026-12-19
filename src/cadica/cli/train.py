@@ -212,7 +212,7 @@ def parse_args() -> argparse.Namespace:
         choices=TASKS,
         default="binary",
         help=(
-            "Prediction target. 'binary' (default) predicts >70% vs rest, the "
+            "Prediction target. 'binary' (default) predicts >70%% vs rest, the "
             "formulation the validated evidence supports (D-015); '3class' keeps "
             "the original three-way target for comparability."
         ),
@@ -306,6 +306,57 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Probability of horizontal flip. Defaults to 0 because flips change "
             "coronary laterality; enable only after an ablation."
+        ),
+    )
+
+    parser.add_argument(
+        "--class-weight-power",
+        type=float,
+        default=1.0,
+        help=(
+            "Exponent applied to inverse patient-frequency class weights. "
+            "1.0 is full inverse-frequency weighting (adopted default); 0.5 is "
+            "softer (square-root) weighting; 0.0 disables weighting."
+        ),
+    )
+
+    parser.add_argument(
+        "--amp",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help=(
+            "Use CUDA automatic mixed precision (fp16) for faster training. "
+            "Off by default so reported runs follow the original fp32 protocol."
+        ),
+    )
+
+    parser.add_argument(
+        "--cache-images",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=(
+            "Preload deterministic transformed frames into RAM once per "
+            "dataset. Does not change results; disabled automatically when "
+            "--augment is on."
+        ),
+    )
+
+    parser.add_argument(
+        "--train-csv",
+        default=None,
+        help=(
+            "Override the training manifest. Defaults to "
+            "data/folds/train_fold_<k>.csv. Used by repeated cross-validation, "
+            "where several alternative splits exist."
+        ),
+    )
+
+    parser.add_argument(
+        "--val-csv",
+        default=None,
+        help=(
+            "Override the validation manifest. Defaults to "
+            "data/folds/val_fold_<k>.csv."
         ),
     )
 
@@ -537,12 +588,20 @@ def scalar_metrics(metrics: dict[str, object]) -> dict[str, float]:
 def compute_class_weights(
     train_df: pd.DataFrame,
     task: str = "3class",
+    power: float = 1.0,
 ) -> torch.Tensor:
     """Inverse patient-frequency class weights ordered by class index.
 
     The unit of analysis is the patient, so counts are taken over unique
-    patients, not frames. Weights are normalised to mean 1.
+    patients, not frames. Weights are ``(1 / count) ** power`` and normalised
+    to mean 1. ``power=1`` is full inverse-frequency weighting, ``power=0`` is
+    uniform (unweighted loss), and intermediate values interpolate between the
+    two. Normalising to mean 1 keeps the effective learning rate comparable
+    across settings.
     """
+    if power < 0:
+        raise ValueError(f"power must be non-negative, got {power}")
+
     class_names = class_names_for(task)
 
     patient_labels = train_df[["patient_id", "severity"]].drop_duplicates()
@@ -552,7 +611,7 @@ def compute_class_weights(
     counts = patient_labels["label"].value_counts()
 
     inverse = {
-        index: 1.0 / max(int(counts.get(index, 0)), 1)
+        index: (1.0 / max(int(counts.get(index, 0)), 1)) ** power
         for index in range(len(class_names))
     }
     mean_inverse = sum(inverse.values()) / len(inverse)
@@ -627,8 +686,8 @@ def main() -> None:
     # 8. LOAD DATA
     # --------------------------------------------------
 
-    train_csv = train_fold_path(args.fold)
-    val_csv = val_fold_path(args.fold)
+    train_csv = Path(args.train_csv) if args.train_csv else train_fold_path(args.fold)
+    val_csv = Path(args.val_csv) if args.val_csv else val_fold_path(args.fold)
 
     if not train_csv.exists() or not val_csv.exists():
         raise SystemExit(
@@ -653,8 +712,16 @@ def main() -> None:
     else:
         train_transform = val_transform
 
-    train_dataset = CADICADataset(train_csv, transform=train_transform, task=args.task)
-    val_dataset = CADICADataset(val_csv, transform=val_transform, task=args.task)
+    cache_images = args.cache_images and not args.augment
+    train_dataset = CADICADataset(
+        train_csv,
+        transform=train_transform,
+        task=args.task,
+        cache_images=cache_images,
+    )
+    val_dataset = CADICADataset(
+        val_csv, transform=val_transform, task=args.task, cache_images=cache_images
+    )
 
     class_names = class_names_for(args.task)
 
@@ -692,12 +759,16 @@ def main() -> None:
 
     sampler = build_sampler(train_df) if args.sampler == "balanced" else None
 
+    # Cached datasets already live in RAM; worker processes add no benefit and
+    # can fail to start with a large in-memory cache under Python's forkserver.
+    loader_workers = 0 if cache_images else args.num_workers
+
     train_loader = DataLoader(
         train_dataset,
         batch_size=args.batch_size,
         sampler=sampler,
         shuffle=sampler is None,
-        num_workers=args.num_workers,
+        num_workers=loader_workers,
         pin_memory=device.type == "cuda",
     )
 
@@ -705,7 +776,7 @@ def main() -> None:
         val_dataset,
         batch_size=args.batch_size,
         shuffle=False,
-        num_workers=args.num_workers,
+        num_workers=loader_workers,
         pin_memory=device.type == "cuda",
     )
 
@@ -720,7 +791,9 @@ def main() -> None:
         freeze_backbone=args.freeze_backbone,
     ).to(device)
 
-    class_weights = compute_class_weights(train_df, task=args.task).to(device)
+    class_weights = compute_class_weights(
+        train_df, task=args.task, power=args.class_weight_power
+    ).to(device)
 
     if args.loss == "ce":
         criterion: nn.Module = nn.CrossEntropyLoss()
@@ -753,6 +826,9 @@ def main() -> None:
             min_lr=args.min_lr,
         )
 
+    use_amp = bool(args.amp and device.type == "cuda")
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp) if use_amp else None
+
     history = []
 
     best_metric = float("-inf")
@@ -779,16 +855,18 @@ def main() -> None:
 
             optimizer.zero_grad()
 
-            outputs = model(images)
-
-            loss = criterion(
-                outputs,
-                labels,
-            )
-
-            loss.backward()
-
-            optimizer.step()
+            if use_amp:
+                with torch.autocast(device_type="cuda", dtype=torch.float16):
+                    outputs = model(images)
+                    loss = criterion(outputs, labels)
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                outputs = model(images)
+                loss = criterion(outputs, labels)
+                loss.backward()
+                optimizer.step()
 
             total_loss += loss.item()
 
@@ -979,6 +1057,8 @@ def main() -> None:
         "run_tag": args.run_tag,
         "seed": args.seed,
         "fold": args.fold,
+        "train_csv": str(train_csv),
+        "val_csv": str(val_csv),
         "max_epochs": args.epochs,
         "epochs_completed": len(history),
         "stopped_early": stopped_early,
@@ -1000,6 +1080,9 @@ def main() -> None:
         "class_weights": class_weights.tolist(),
         "eval_aggregation": args.eval_aggregation,
         "task": args.task,
+        "class_weight_power": args.class_weight_power,
+        "amp": use_amp,
+        "cache_images": cache_images,
         "backbone": args.backbone,
         "pretrained": args.pretrained,
         "freeze_backbone": args.freeze_backbone,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from itertools import pairwise
 from pathlib import Path
 
 import matplotlib
@@ -38,7 +39,7 @@ def main() -> None:
         raise SystemExit(f"Need at least two frames in {video_dir}")
 
     differences = []
-    for first, second in zip(frames, frames[1:]):
+    for first, second in pairwise(frames):
         img1 = np.array(Image.open(first).convert("L"), dtype=np.float32)
         img2 = np.array(Image.open(second).convert("L"), dtype=np.float32)
         differences.append(float(np.mean(np.abs(img1 - img2))))

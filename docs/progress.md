@@ -2,7 +2,7 @@
 
 A chronological, reviewer-facing record of what has been tried on this project, what the
 results were, and what was concluded. The internal engineering rationale, decision IDs
-(D-001 … D-016), and full tables live in [`experiments.md`](experiments.md); this document is
+(D-001 … D-021), and full tables live in [`experiments.md`](experiments.md); this document is
 the readable narrative and is written to be understood without that context.
 
 **Convention:** every change or new approach gets an entry here on the day it happens, with
@@ -27,18 +27,19 @@ Most things tried here pass (1) and (2) and fail (3) and (4). One thing has pass
 
 ---
 
-## Current status — 2026-12-13
+## Current status — 2026-12-19
 
 | | Value |
 |---|---|
 | **Task** | Binary: obstructive (`>70%` stenosis) vs not |
 | **Model** | Small 4-block CNN, trained from scratch |
 | **Preprocessing** | Per-image intensity standardization |
-| **Imbalance handling** | Patient-level class-weighted cross-entropy (no oversampling) |
+| **Imbalance handling** | Patient-level class-weighted cross-entropy (power 1.0; no oversampling) |
 | **Patient pooling** | Mean within each video, elementwise max across videos |
-| **Balanced accuracy** | **0.695 ± 0.134** (pooled over 2 seeds × 5 folds = 10 runs) |
-| **AUC for `>70%`** | **0.849** |
-| **Macro F1** | 0.652 (s42) / 0.683 (s137) |
+| **Balanced accuracy (same split, 2 seeds)** | **0.695 ± 0.134** (10 fold-runs) |
+| **Balanced accuracy (3 repeated splits)** | **0.667 ± 0.027** (partition-level, n=42 each) |
+| **AUC for `>70%` (3 repeated splits)** | **0.763 ± 0.088** (range 0.670–0.844) |
+| **Macro F1 (same split)** | 0.652 (s42) / 0.683 (s137) |
 
 Headline comparison, paired by fold and seed (n = 10):
 
@@ -49,18 +50,94 @@ Headline comparison, paired by fold and seed (n = 10):
 
 This is the only comparison in the project whose confidence interval excludes zero.
 
+Repeated-partition check (2026-12-19): across three patient-level partitions
+(original split 42, plus split seeds 7 and 13; 15 fold-runs), partition-level
+out-of-fold balanced accuracy is **0.667 ± 0.027** and macro F1 **0.664 ± 0.026**.
+Rank-pooled AUC is **0.763 ± 0.088** (0.844 / 0.776 / 0.670), so the original
+split's ~0.85 is on the optimistic end and AUC is not partition-stable.
+
 ### What this does and does not mean
 
 - **Does mean:** the model reliably separates obstructive from non-obstructive patients, and
   the binary formulation scores that ability instead of discarding it.
 - **Does not mean:** the model improved. Obstructive-disease AUC was ~0.85 from the first
-  experiment onward and is still ~0.85. The three-class decision rule was cutting the ranking
-  at points the data cannot support; removing it changed the score, not the model.
+  experiment onward, though repeated partitions show the ranking estimate varies widely
+  (0.670–0.844). The three-class decision rule was cutting the ranking at points the data
+  cannot support; removing it changed the score, not the model.
+- **Confound:** brightness/contrast analysis shows the adopted preprocessing removes affine
+  brightness but not all class-correlated scale-invariant structure; overlap-subset AUC is
+  lower (0.73 / 0.66 for E15 / E18).
 - **Does not transfer:** single-centre CADICA, 42 patients. No external validation exists.
 
 ---
 
 ## Timeline
+
+### 2026-12-19 — Operating points and class weighting
+
+**Question asked:** can the non-obstructive under-call be fixed without leaking the
+validation fold?
+
+The stored decisions were reported as an unbiased operating table
+(`scripts/operating_points.py`): E15 sensitivity/specificity 0.821/0.500 (balanced 0.661),
+E18 0.750/0.643 (balanced 0.696). No validation-fold threshold was tuned. Both runs have
+pooled out-of-fold rank AUC 0.765 and mean per-fold AUC 0.854/0.844.
+
+A class-weight exponent is now available (`--class-weight-power`; 1.0 is the adopted
+recipe, 0 is uniform, >1 increases minority emphasis). E19 tests power 2.0 at seed 42 to
+see whether stronger weighting raises `<=70%` recall.
+
+**E19 result (2026-12-19):** balanced accuracy 0.693 ± 0.053 vs E15 0.680 ± 0.183
+(Δ +0.013, 95% CI [−0.140, +0.187], 2/5 folds); macro F1 0.657 ± 0.104; per-fold AUC
+0.864 ± 0.128 vs 0.854 (Δ +0.010, CI [−0.103, +0.100], 2/5 folds). Recall shifted as
+intended — `<=70%` 0.533 → 0.667, `>70%` 0.827 → 0.720 — but the balanced-accuracy gain is
+inside noise and single-seed, so power 2.0 stays exploratory. Verdict: not adopted; would
+need a second seed and repeated partitions.
+
+### 2026-12-19 — Repeated patient-level cross-validation
+
+**Question asked:** does the binary result depend on one lucky fold assignment?
+
+Generated alternative stratified patient-level 5-fold partitions (seeds 7, 13, 99, 2024)
+and trained splits 7 and 13 with the same fixed-budget recipe and training seed 42. Fold
+runs were ~4× faster after adding deterministic in-RAM frame caching (`--cache-images`),
+which does not change the no-augmentation math.
+
+| Partition | Balanced acc (OOF) | Macro F1 (OOF) | Rank AUC (OOF) | Recall `<=70%` | Recall `>70%` |
+|---|---:|---:|---:|---:|---:|
+| Original split 42 (E15) | 0.661 | 0.666 | 0.844 | 0.500 | 0.821 |
+| Split 7 (E20) | 0.696 | 0.689 | 0.776 | 0.643 | 0.750 |
+| Split 13 (E21) | 0.643 | 0.637 | 0.670 | 0.571 | 0.714 |
+| **Mean ± std** | **0.667 ± 0.027** | **0.664 ± 0.026** | **0.763 ± 0.088** | 0.571 ± 0.071 | 0.762 ± 0.055 |
+
+Fold-level across 15 runs: balanced accuracy 0.658 ± 0.183 (bootstrap 95% CI
+[0.568, 0.747]), AUC 0.763 ± 0.245 [0.631, 0.876]. Balanced accuracy replicates across
+partitions; AUC varies substantially, so the ~0.85 figure should not be quoted as a fixed
+property. Splits 99 and 2024 were generated but not trained.
+
+### 2026-12-19 — Brightness and contrast confound quantified
+
+**Question asked:** does the brightness shortcut survive per-image standardization, and
+does model performance hold where the classes overlap in intensity?
+
+On 3,042 frames / 42 patients: raw mean intensity separates `>70%` from `<=70%` at AUC
+0.816; after standardization, scale-invariant relative edge energy (inverted AUC 0.788)
+and skewness (AUC 0.811) remain class-correlated (permutation p ≤ 0.005). In the
+brightness-overlap subset (22 patients: 14 negative, 8 positive, raw mean ≥ 0.5238),
+model rank AUC falls from 0.844 to 0.728 (E15) and from 0.832 to 0.661 (E18). Model
+scores correlate with raw mean intensity overall (Spearman −0.62 / −0.57) and within
+obstructive patients (−0.47 both). Full analysis: [`brightness_analysis.md`](brightness_analysis.md).
+
+**Verdict:** the adopted standardization removes absolute brightness but not all
+acquisition-correlated structure; this is the main caveat on clinical interpretation, and
+the overlap estimate is based on only 8 positive patients.
+
+### 2026-12-19 — Reliability fixes for repeated runs
+
+Added `--cache-images` (default on; auto-disabled with augmentation; DataLoader workers
+forced to 0 when cached), `--amp`, `--class-weight-power`, `--train-csv`/`--val-csv`, and
+fixed the `>70%` argparse help formatting. A deterministic cache preserves results for
+non-augmented runs and speeds folds ~4×. Test suite: 73 passed.
 
 ### 2026-12-13 — Class imbalance: does oversampling the small class help?
 
@@ -209,29 +286,32 @@ macro F1 0.411 ± 0.187 at seed 42.
 
 - **42 patients**, 382 videos, 3,042 frames. Six patients in the rarest three-class group.
 - Each validation fold holds 8–9 patients, so one patient moves macro F1 by 0.11–0.33.
-- **The non-obstructive side is under-called**: binary recall 0.53–0.67 (`<=70%`) vs 0.75–0.83
-  (`>70%`). Clinically the safer direction, but the main remaining error mode.
-- **The raw frames carry a brightness shortcut, but the adopted recipe neutralizes it.**
-  `>70%` frames are systematically darker (mean intensity 124.8 vs 138.5–141.8), and a single
-  brightness threshold alone separates them at 78.6% on **un-normalized** frames. The current
-  models apply per-image standardization, which subtracts each frame's own mean, so absolute
-  brightness cannot reach the network. Whether contrast/structure differences that survive
-  standardization still correlate with class is not yet quantified; AUC is ≈0.85 both with and
-  without normalization, which is suggestive but not proof either way.
+- **The non-obstructive side is under-called**: binary recall 0.50–0.64 (`<=70%`) vs 0.71–0.82
+  (`>70%`) across the three repeated partitions. Clinically the safer direction, but the main
+  remaining error mode. Conversely, only ~3 negative patients sit in each validation fold, so
+  recall on that side is noisy.
+- **A brightness/contrast confound remains partly visible after standardization.** Per-image
+  z-scoring removes absolute brightness exactly, but scale-invariant structure (relative edge
+  energy, skewness) remains class-correlated (permutation p ≤ 0.005), and model AUC drops in
+  the 22-patient brightness-overlap subset (from 0.84 to 0.73 / 0.66 for the two seeds). See
+  [`brightness_analysis.md`](brightness_analysis.md).
+- **Split variance is large for AUC**: 0.670–0.844 across three patient-level partitions
+  (balanced accuracy is more stable, 0.643–0.696).
 - Single centre, no external validation, no calibration of predicted probabilities.
 
 ---
 
 ## Next
 
-1. **Attack the non-obstructive class** — softer class weights, or a threshold chosen on the
-   training folds only (never the validation fold). Measure on balanced accuracy and AUC.
-2. **Tighten the confidence interval with repeated cross-validation** — the current ±0.134
-   comes from one fixed set of folds trained twice. Reshuffling the folds tests whether the
-   result depends on a lucky split, and is the first thing a reviewer will ask for.
-3. **Close the brightness question quantitatively** — measure class-wise contrast statistics
-   *after* standardization, and re-score with a brightness-matched control, to separate anatomy
-   from acquisition.
+1. **Decide whether E19 (class-weight power 2.0) warrants a second seed** — it did not show a
+   confirmed balanced-accuracy gain on seed 42 (Δ +0.013, CI includes zero, 2/5 folds), so
+   only pursue if a specific hypothesis about the recall trade-off justifies replication on
+   seed 137 and alternative partitions.
+2. **Test an acquisition-confound control** — pre-specified histogram matching or CLAHE, or
+   evaluate on intensity-matched external data; report performance separately in the
+   brightness-overlap stratum. This is more important than further architecture tuning.
+3. **Finish repeated-split coverage if budget allows** — splits 99 and 2024 are generated;
+   running them would tighten the 0.763 ± 0.088 AUC estimate (3 partitions currently).
 4. Optional: binary + `--sampler balanced` to close the oversampling question empirically.
 
 ---
@@ -239,18 +319,25 @@ macro F1 0.411 ± 0.187 at seed 42.
 ## Reproducing any entry
 
 ```bash
-source ~/.venvs/cadica/bin/activate
+# From ClassificationImplementations/; the workspace venv is one level up.
+export CADICA_DATA_ROOT="/run/media/shaunakmishra25/DATA/Coronary Research/CADICA a new dataset for coronary artery disease/CADICA/CADICA"
 
-# Current default: binary, 5 folds, fixed budget
+# Current default: binary, 5 folds, fixed budget (frames cached in RAM by default)
 for f in 1 2 3 4 5; do
-  cadica-train --fold $f --epochs 60 --batch-size 16 --num-workers 4 \
-    --seed 42 --run-tag my_run --no-early-stopping
+  ../.venv/bin/python -m cadica.cli.train --fold $f --epochs 60 --batch-size 16 \
+    --num-workers 0 --seed 42 --run-tag my_run --no-early-stopping --task binary
 done
-cadica-aggregate --run-tag my_run --variant last
+../.venv/bin/python -m cadica.cli.aggregate --run-tag my_run --variant last
+
+# Repeated-partition run (example: split 7, fold 1)
+../.venv/bin/python -m cadica.cli.train --fold 1 --epochs 60 --batch-size 16 \
+  --num-workers 0 --seed 42 --run-tag r7_bin_s42 --no-early-stopping --task binary \
+  --train-csv data/folds/repeated/split_7/train_fold_1.csv \
+  --val-csv data/folds/repeated/split_7/val_fold_1.csv
 
 # Original three-class benchmark
-cadica-train --fold 1 --epochs 60 --task 3class --intensity-norm none \
-  --loss ce --sampler balanced --run-tag e1_repro --no-early-stopping
+../.venv/bin/python -m cadica.cli.train --fold 1 --epochs 60 --task 3class \
+  --intensity-norm none --loss ce --sampler balanced --run-tag e1_repro --no-early-stopping
 ```
 
 Outputs go to the git-ignored `results/` and `checkpoints/` directories. Full decision

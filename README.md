@@ -5,11 +5,16 @@ coronary angiographic video frames in the CADICA dataset: a patient-level, three
 benchmark built with PyTorch.
 
 > **Status:** data preparation, sampling, patient-level cross-validation, dataset, model,
-> training/evaluation CLI, experiment log, and a validated binary formulation are implemented
-> and tested. See [Roadmap](#roadmap) for planned extensions.
+> training/evaluation CLI, experiment log, validated binary formulation, repeated-split CV
+> (3 partitions: balanced accuracy 0.667 ± 0.027, AUC 0.763 ± 0.088), operating-point
+> analysis, brightness-confound analysis, and a final report are implemented and tested
+> (73 tests). See [`docs/final_report.md`](docs/final_report.md) for the consolidated report.
 
 > **Looking for the results?** [`docs/progress.md`](docs/progress.md) is the reviewer-facing
 > chronological record: what was tried, what happened, and what is ruled out.
+> [`docs/final_report.md`](docs/final_report.md) is the consolidated report, and
+> [`docs/brightness_analysis.md`](docs/brightness_analysis.md) documents the acquisition
+> confound check.
 
 ---
 
@@ -184,8 +189,13 @@ the three-class decision rule was discarding it. See `docs/experiments.md` §4.6
 Useful options: `--run-tag`, `--seed`, `--lr`, `--num-workers`, `--device`, `--augment`,
 `--no-early-stopping`, `--es-patience`, `--es-min-epochs`, `--scheduler`,
 `--intensity-norm {none,standardize}`, `--loss {ce,weighted_ce,focal}`,
+`--class-weight-power` (1.0 full inverse-frequency weighting, 0.5 softer, 0.0 off),
 `--sampler {balanced,none}`, `--eval-aggregation {patient_mean,video_mean,video_max}`,
-`--task {3class,binary}`, `--backbone {cnn,resnet18,efficientnet_b0}`.
+`--task {3class,binary}`, `--backbone {cnn,resnet18,efficientnet_b0}`,
+`--train-csv`, `--val-csv` (for repeated splits), `--amp`,
+`--no-cache-images` (deterministic frames are cached in RAM by default; caching is
+disabled automatically with `--augment`). When images are cached, DataLoader workers are
+set to zero internally because the cache already lives in RAM.
 
 Re-score saved checkpoints under a different pooling rule without retraining:
 
@@ -291,14 +301,41 @@ record lives in [`docs/progress.md`](docs/progress.md).
 
 ---
 
+## Additional analysis scripts
+
+| Script | Purpose |
+| --- | --- |
+| `scripts/make_repeated_splits.py` | Build alternative stratified patient-level 5-fold partitions |
+| `scripts/repeated_cv_analysis.py` | Fold- and partition-level summary across repeated CV tags |
+| `scripts/operating_points.py` | Unbiased ROC operating table (no validation threshold tuning) |
+| `scripts/brightness_analysis.py` | Raw vs scale-invariant image statistics and brightness-overlap control |
+| `scripts/compare_runs.py` | Paired per-fold comparison with bootstrap CI |
+| `scripts/predict_patient.py` | Patient-level inference demo from a saved checkpoint |
+| `scripts/make_report_figures.py` | Rebuild `docs/figures/` from saved results |
+
+```bash
+python scripts/make_repeated_splits.py --seeds 7 13 99 2024
+python scripts/repeated_cv_analysis.py --tags e15_bin_cnn_s42 r7_bin_s42 r13_bin_s42
+python scripts/operating_points.py --run-tag e15_bin_cnn_s42
+python scripts/brightness_analysis.py --permutations 2000
+python scripts/predict_patient.py \
+  --checkpoint checkpoints/e18_bin_cnn_s137_fold_1_last.pt --patient p16
+python scripts/make_report_figures.py
+```
+
 ## Roadmap
 
 - [x] Three-class training and evaluation CLI with per-class metrics, confusion matrix,
       and checkpointing.
-- [ ] Optional augmentation and additional imbalance-handling strategies.
+- [x] Binary obstructive-disease task adopted as default after two-seed replication.
+- [x] Optional augmentation and additional imbalance-handling strategies (class-weight
+      exponent, focal loss, sampling) evaluated; augmentation and focal loss were negative.
+- [x] Unbiased operating-point table (no validation threshold tuning).
+- [x] Repeated patient-level splits, brightness-confound analysis, and report figures.
 - [ ] Video-level models (temporal pooling or 3D CNN) instead of independent frames.
-- [ ] Probability calibration and threshold analysis for clinical operating points.
-- [ ] Experiment tracking and figure generation.
+- [ ] Probability calibration and a pre-specified operating threshold chosen on training
+      folds only.
+- [ ] Acquisition-confound control (histogram matching / CLAHE / external matched cohort).
 
 ---
 

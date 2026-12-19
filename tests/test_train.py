@@ -83,6 +83,13 @@ def test_compute_class_weights_use_patients_not_frames() -> None:
     assert float(weights.mean()) == pytest.approx(1.0)
     assert float(weights[1]) > float(weights[0]) > float(weights[2])
 
+    # power=0 removes weighting; intermediate powers lie between the two.
+    uniform = train.compute_class_weights(train_df, power=0.0)
+    assert uniform.tolist() == pytest.approx([1.0, 1.0, 1.0])
+    softer = train.compute_class_weights(train_df, power=0.5)
+    assert float(softer[1]) > float(softer[0]) > float(softer[2])
+    assert float(softer[1]) < float(weights[1])
+
 
 def test_write_predictions_roundtrip(tmp_path) -> None:
     results = {

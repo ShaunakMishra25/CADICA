@@ -56,6 +56,7 @@ class CADICADataset(Dataset):
         csv_path: str | Path | None = None,
         transform: Callable[[Image.Image], object] | None = None,
         task: str = "3class",
+        cache_images: bool = False,
     ) -> None:
         self.csv_path = Path(csv_path or SAMPLED_FRAMES_PATH)
         self.data = pd.read_csv(self.csv_path)
@@ -70,11 +71,18 @@ class CADICADataset(Dataset):
         self.task = task
         self.class_names = class_names_for(task)
         self.transform = transform or default_transform()
+        self.cache_images = bool(cache_images)
+        self._cache: list[dict[str, object]] | None = None
 
-    def __len__(self) -> int:
-        return len(self.data)
+        if self.cache_images:
+            # Preload transformed frames once in the main process. On this
+            # machine the raw frames live on an NTFS mount; re-decoding 2,400
+            # PNGs every epoch dominates training time. Caching deterministic
+            # (non-augmented) tensors is mathematically identical and ~10x
+            # faster. Do not enable with random augmentations.
+            self._cache = [self._load_item(i) for i in range(len(self.data))]
 
-    def __getitem__(self, index: int) -> dict[str, object]:
+    def _load_item(self, index: int) -> dict[str, object]:
         row = self.data.iloc[index]
 
         path = resolve_image_path(row["image_path"])
@@ -94,3 +102,11 @@ class CADICADataset(Dataset):
             "patient_id": str(row["patient_id"]),
             "video_id": str(row["video_id"]) if "video_id" in row else "",
         }
+
+    def __len__(self) -> int:
+        return len(self.data)
+
+    def __getitem__(self, index: int) -> dict[str, object]:
+        if self._cache is not None:
+            return self._cache[index]
+        return self._load_item(index)

@@ -327,6 +327,70 @@ effect is small. A duplication-specific risk is that re-seeing frames from only 
 encourages patient memorisation; patient-level folds hide this from the validation score, so
 any gain would need external validation before being believed.
 
+### D-018 — Cache deterministic transformed frames in RAM
+
+**Status:** accepted (2026-12-19)
+**Context:** On this machine the raw frames live on an NTFS mount and re-decoding
+2,400 PNGs every epoch dominated training time (~20 s/epoch without cache vs
+~5 s/epoch with deterministic tensors cached). Caching changes nothing
+mathematically for the adopted no-augmentation recipe.
+**Decision:** add `--cache-images` (default on; disabled automatically when
+`--augment` is on) to `CADICADataset`. When the cache is on, DataLoader workers
+are set to 0 internally because the dataset is already in RAM and worker
+processes can fail to start with a large in-memory cache under Python 3.14's
+forkserver.
+**Alternatives rejected:** pre-resizing raw files on disk (new derived dataset);
+increasing workers/keeping disk reads (still I/O-bound).
+**Consequences:** ~4× faster folds; reproducibility of deterministic transforms
+is preserved; runs with augmentation keep the on-the-fly path.
+
+### D-019 — Report operating points without tuning thresholds on validation
+
+**Status:** accepted (2026-12-19)
+**Context:** The binary task under-calls the non-obstructive class; choosing a
+threshold on the validation fold would leak selection into the headline.
+**Decision:** `scripts/operating_points.py` reports the stored-decision
+sensitivity/specificity, threshold-free ROC AUC, and sensitivity at fixed
+specificity/specificity at fixed sensitivity *without* selecting a threshold.
+Any operating point is for the reader to choose.
+**Alternatives rejected:** oracle threshold on validation; picking the threshold
+that maximises validation balanced accuracy and reporting it as a result.
+**Consequences:** no threshold tuning is claimed; per-fold specificity is coarse
+because each fold has only ~3 negatives, so the pooled table and per-fold AUCs
+are reported with that caveat.
+
+### D-020 — Repeated patient-level partitions for split-variance estimation
+
+**Status:** accepted (2026-12-19)
+**Context:** Two seeds on the same partition measure training-seed variance, not
+split variance, and fold variance dominates at 42 patients.
+**Decision:** generate alternative stratified patient-level 5-fold partitions
+with `scripts/make_repeated_splits.py` and support manifest overrides
+(`--train-csv`, `--val-csv`) in `cadica-train`. Runs on alternative partitions
+use the same fixed-budget protocol.
+**Alternatives rejected:** averaging more seeds on the same partition (does not
+sample split variance); bootstrap of patients only (ignores fold assignment).
+**Consequences:** each additional partition costs 5 fold-runs; two additional
+partitions (seeds 7 and 13) were run alongside the original seed-42 partition
+(E15). Equal-budget across splits is maintained.
+
+### D-021 — Class-weight exponent for the non-obstructive error mode
+
+**Status:** accepted (2026-12-19)
+**Context:** `<=70%` recall is 0.53–0.67 vs 0.75–0.83 for `>70%`. The
+inverse-frequency binary weights are 1.33 (`<=70%`) : 0.67 (`>70%`), yet the
+minority side is still under-called.
+**Decision:** add `--class-weight-power` to scale class weights as
+`(1 / patient_count) ** power`, mean-normalised (1.0 = existing recipe, 0.0 =
+uniform, >1 = stronger minority emphasis). Tested power 2.0 (E19) as the
+direction that increases minority recall; keep the result exploratory until a
+second seed confirms it.
+**Alternatives rejected:** stacking the balanced sampler with weighted loss
+(two mechanisms at once, D-007); tuning the decision threshold on validation
+(rejected in D-019).
+**Consequences:** default remains power 1.0 so existing results are unchanged;
+power is recorded in checkpoint provenance.
+
 ---
 
 ## 3. Change log
@@ -359,15 +423,23 @@ any gain would need external validation before being believed.
 | 2026-12-13 | Added `docs/progress.md`, a chronological reviewer-facing record with the evidence standard, timeline, ruled-out table, limitations, and reproduction commands | `docs/progress.md` (new), `README.md` | — | every experiment E1–E18 and the oversampling analysis are summarised there; future changes get an entry on the day they happen |
 | 2026-12-13 | Recorded D-017: oversampling and class-weighted loss are the same mechanism in expectation; kept weighting, noted the untested binary+sampler corner | `docs/experiments.md`, `docs/progress.md` | D-017 | analytic, no new run |
 | 2026-12-14 | Corrected the brightness-shortcut note: per-image standardization removes absolute brightness, so the 78.6% threshold shortcut applies only to un-normalized (E1/E2) frames and cannot reach E15–E18 | `docs/experiments.md` §4.2c, `docs/progress.md` Limitations | D-010 | code check: `PerImageStandardize` subtracts the per-channel mean; E18 logs `Intensity normalization: standardize` |
+| 2026-12-19 | Added deterministic in-RAM image caching (`--cache-images`, default on; auto-off with augmentation; workers forced to 0 when cached), `--amp`, `--train-csv`/`--val-csv`, `--class-weight-power`; fixed argparse `%` escaping in `--help` | `src/cadica/data/dataset.py`, `src/cadica/cli/train.py`, `tests/test_train.py` | D-018, D-020, D-021 | `pytest`: 73 passed with `CADICA_DATA_ROOT`; ~4× faster no-aug fold runs with unchanged results |
+| 2026-12-19 | Quantified brightness/contrast confound: raw vs scale-invariant per-patient statistics, permutation p-values, brightness-overlap subset model AUC, and score correlations | `scripts/brightness_analysis.py` (new), `docs/brightness_analysis.md` (new), `results/brightness_*` (ignored) | D-010 follow-up | 3,042 frames / 42 patients; 2,000 permutations; results in §4.7 |
+| 2026-12-19 | Added unbiased operating-point report (stored-decision sens/spec, threshold-free ROC, sensitivity at fixed specificity and vice versa; no validation threshold tuning) | `src/cadica/operating.py` (new), `scripts/operating_points.py` (new), `tests/test_operating.py` (new) | D-019 | `pytest`: 73 passed; tables in §4.9 |
+| 2026-12-19 | Generated repeated patient-level splits (seeds 7, 13, 99, 2024); trained splits 7 and 13 (E20/E21) alongside original split 42 (E15); aggregated fold- and partition-level summaries | `scripts/make_repeated_splits.py` (new), `scripts/repeated_cv_analysis.py` (new), `data/folds/repeated/`, `results/*` (ignored) | D-020 | 15 fold-runs; results in §4.8; split files for 99/2024 generated but not trained |
+| 2026-12-19 | Added paired comparison, patient inference demo, and report figure scripts; wrote consolidated final report | `scripts/compare_runs.py`, `scripts/predict_patient.py`, `scripts/make_report_figures.py`, `docs/final_report.md`, `docs/figures/` (all new) | Reporting | demo ran on `p16` with E18 checkpoint; 4 figures regenerated from saved results |
+| 2026-12-19 | Ran E19 (binary, class-weight power 2.0, seed 42, five folds) as exploratory attempt to raise non-obstructive recall | `results/*` (ignored) | D-021 | balanced accuracy 0.693 ± 0.053 vs 0.680 (Δ +0.013, CI [−0.140, +0.187], 2/5 folds); AUC 0.864 vs 0.854 (Δ +0.010, CI [−0.103, +0.100]); `<=70%` recall 0.533 → 0.667, `>70%` 0.827 → 0.720; not adopted (single-seed, inside noise) |
 
 ### Pending changes (not implemented yet)
 
-| Planned change | Reason | Depends on |
+| Planned change | Reason | Status / Depends on |
 |---|---|---|
-| Ordinal / binary `>70%` task with threshold tuning on training folds | AUC 0.83 means the ranking is there; 3-class argmax discards it (§4.4) | none — highest expected value |
-| Pretrained backbone at 224² | from-scratch 4-block CNN on 42 patients is the capacity bottleneck | needs torchvision weights downloaded |
-| Rare-class strategy (`<20%` recall ≤ 0.30 everywhere) | the one class no configuration learned | after the task reframing |
+| Ordinal / binary `>70%` task | AUC means the ranking is there; 3-class argmax discards it | **done** (D-015, §4.5–§4.6); threshold tuning on validation rejected (D-019) |
+| Pretrained backbone at 224² | from-scratch CNN may be capacity-limited | **done, negative** (D-016, §4.5) |
+| Rare-class strategy (`<20%` recall ≤ 0.30 everywhere) | the one class no configuration learned | still open; superseded in priority by binary task |
 | Perimeter of the negative result on augmentation | E8 shows scheduler interaction, not augmentation alone | needs `--scheduler none` control |
+| Acquisition-confound control (histogram matching / CLAHE / external matched cohort) | scale-invariant structure remains class-correlated (§4.7) | open — highest value remaining |
+| Repeated splits 99 and 2024 | tighten AUC split-variance estimate (currently 3 partitions) | split files generated; training pending |
 
 ---
 
@@ -396,6 +468,9 @@ Add one row per condition actually run. Never overwrite a row; add a new one.
 | E16 | 2026-12-13 | binary task, ResNet-18 (head + layer4 trainable) | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.650 ± 0.086 | 0.677 ± 0.093 | AUC 0.858; backbone ≈ no effect, D-016 |
 | E17 | 2026-12-13 | 3-class, ResNet-18 (head + layer4 trainable) | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.407 ± 0.077 | 0.509 ± 0.118 | AUC 0.800; **worse than CNN, D-016 negative** |
 | E18 | 2026-12-13 | binary task, scratch CNN, second seed | 5 | s137 | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.683 ± 0.086 | **0.710 ± 0.081** | replicated; pooled n=10 **0.695 ± 0.134**; D-015 adopted |
+| E19 | 2026-12-19 | binary task, class-weight power 2.0 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce^2, video_max | 0.657 ± 0.104 | 0.693 ± 0.053 | AUC 0.864; Δ bal +0.013 [−0.140, +0.187] 2/5 folds; recall `<=70%` 0.667, `>70%` 0.720; exploratory, not adopted (D-021) |
+| E20 | 2026-12-19 | binary task, scratch CNN, repeated split seed 7 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.647 ± 0.211 | 0.670 ± 0.218 | partition-level bal acc 0.696, AUC 0.776; D-020 |
+| E21 | 2026-12-19 | binary task, scratch CNN, repeated split seed 13 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.595 ± 0.166 | 0.623 ± 0.185 | partition-level bal acc 0.643, AUC 0.670; D-020 |
 
 Results must be produced by the aggregation script so the numbers are reproducible.
 
@@ -724,9 +799,130 @@ substantive error mode.
 
 ---
 
+## 4.7 Brightness and contrast confound (2026-12-19)
+
+Full analysis: [`brightness_analysis.md`](brightness_analysis.md). Script:
+`scripts/brightness_analysis.py` (2,000 permutations, 3,042 frames, patient means).
+
+Per-patient statistics and `>70%` vs `<=70%` AUC:
+
+| Feature | `<=70%` mean | `>70%` mean | AUC | p_perm |
+|---|---:|---:|---:|---:|
+| Raw mean intensity | 0.5495 | 0.4890 | 0.184 (inverted 0.816) | 0.0010 |
+| Raw intensity std | 0.1359 | 0.1066 | 0.217 | 0.0055 |
+| Standardized gradient energy | 0.1372 | 0.1131 | 0.212 (inverted 0.788) | 0.0050 |
+| Standardized Laplacian energy | 0.1545 | 0.1168 | 0.189 (inverted 0.811) | 0.0010 |
+| Standardized skewness | −0.2156 | 0.0355 | 0.811 | 0.0010 |
+| Standardized entropy | 3.8854 | 3.8922 | 0.472 | 0.7856 |
+
+Brightness-overlap control (raw mean intensity ≥ 0.5238; 22 patients = 14
+non-obstructive + 8 obstructive; model scores are within-fold percentile ranks):
+
+| Run | Rank AUC, all 42 | Rank AUC, overlap subset |
+|---|---:|---:|
+| E15 (seed 42) | 0.844 | 0.728 |
+| E18 (seed 137) | 0.832 | 0.661 |
+
+Model score Spearman correlation with raw mean intensity is −0.617 (E15) and
+−0.569 (E18) overall, and −0.47 within obstructive patients for both.
+
+Findings:
+
+- Per-image z-scoring removes affine brightness/contrast exactly, but
+  scale-invariant structure (relative edge energy, skewness) remains strongly
+  class-correlated.
+- The classes barely overlap in raw brightness (all 14 non-obstructive
+  patients are above 0.5238; only 8/28 obstructive are in that range), so
+  simple reweighting to match intensity means is outside the negative group's
+  support.
+- Discrimination drops inside the overlap subset (0.844 → 0.728; 0.832 →
+  0.661), though with only 8 positives this is a warning rather than a precise
+  estimate. Do not claim anatomical generalisation without intensity-matched
+  external validation or pre-specified histogram matching.
+
+---
+
+## 4.8 Repeated patient-level cross-validation (2026-12-19)
+
+Alternative stratified patient-level 5-fold partitions were generated for
+split seeds 7, 13, 99, 2024 (`scripts/make_repeated_splits.py`); splits 7 and
+13 were trained (E20, E21) with training seed 42 and the same fixed-budget
+binary recipe as E15 (original split 42). Splits 99/2024 are generated but not
+trained.
+
+Partition-level out-of-fold metrics (all 42 patients scored once):
+
+| Partition | Tag | Accuracy | Balanced acc | Macro F1 | Rank AUC | Recall `<=70%` | Recall `>70%` |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Original split 42 | `e15_bin_cnn_s42` | 0.714 | 0.661 | 0.666 | 0.844 | 0.500 | 0.821 |
+| Split 7 | `r7_bin_s42` | 0.714 | 0.696 | 0.689 | 0.776 | 0.643 | 0.750 |
+| Split 13 | `r13_bin_s42` | 0.667 | 0.643 | 0.637 | 0.670 | 0.571 | 0.714 |
+| **Mean ± std** | | 0.698 ± 0.027 | **0.667 ± 0.027** | 0.664 ± 0.026 | **0.763 ± 0.088** | 0.571 ± 0.071 | 0.762 ± 0.055 |
+
+Fold-level across 15 fold-runs (mean ± std; bootstrap 95% CI):
+accuracy 0.697 ± 0.118 [0.640, 0.754]; balanced accuracy 0.658 ± 0.183
+[0.568, 0.747]; macro F1 0.631 ± 0.179 [0.542, 0.717]; AUC 0.763 ± 0.245
+[0.631, 0.876]; recall `<=70%` 0.556 ± 0.392; recall `>70%` 0.760 ± 0.118.
+
+| Tag | Fold balanced acc | Fold macro F1 | Fold AUC |
+|---|---:|---:|---:|
+| E15 (`e15_bin_cnn_s42`) | 0.680 ± 0.183 | 0.652 ± 0.195 | 0.854 ± 0.186 |
+| E20 (`r7_bin_s42`) | 0.670 ± 0.218 | 0.647 ± 0.211 | 0.751 ± 0.279 |
+| E21 (`r13_bin_s42`) | 0.623 ± 0.185 | 0.595 ± 0.166 | 0.682 ± 0.282 |
+
+Findings:
+
+- Partition-level balanced accuracy is stable across splits
+  (0.643–0.696), supporting a real above-chance signal.
+- AUC varies strongly with the partition (0.670–0.844, std 0.088); the
+  original partition is on the optimistic end. Report 0.763 ± 0.088 as the
+  repeated-partition AUC, not ~0.85 as a fixed dataset property.
+- The non-obstructive recall weakness persists across all partitions
+  (0.50–0.64).
+
+---
+
+## 4.9 Operating points and class weighting (2026-12-19)
+
+`scripts/operating_points.py` reports unbiased operating points without
+tuning thresholds on validation (D-019):
+
+| Run | Sens @ stored | Spec @ stored | Bal acc @ stored | Mean per-fold AUC | Pooled rank AUC | Sens at mean per-fold spec ≥ 0.80 |
+|---|---:|---:|---:|---:|---:|---:|
+| E15 (seed 42) | 0.821 | 0.500 | 0.661 | 0.854 | 0.765 | 0.713 |
+| E18 (seed 137) | 0.750 | 0.643 | 0.696 | 0.844 | 0.765 | 0.640 |
+| E19 (w², seed 42) | 0.714 | 0.643 | 0.679 | 0.864 | 0.816 | 0.667 |
+
+All numbers are for the stored model decisions; no threshold was selected on
+validation folds. Per-fold specificity is coarse (each fold has ~3 negatives),
+so summary ROC metrics are reported alongside the pooled table (pooled values
+shown for the stored operating point of E19; its per-fold mean balanced
+accuracy is 0.693).
+
+**E19 — class-weight power 2.0 (exploratory, seed 42):** weights become
+`(1/count)^2` (normalised), roughly 2.0 : 0.5 instead of 1.33 : 0.67.
+
+| Metric | E15 (power 1.0) | E19 (power 2.0) | Paired Δ (95% CI) |
+|---|---:|---:|---:|
+| Balanced accuracy | 0.680 ± 0.183 | 0.693 ± 0.053 | +0.013 [−0.140, +0.187], 2/5 folds |
+| Macro F1 | 0.652 ± 0.195 | 0.657 ± 0.104 | — |
+| Per-fold AUC | 0.854 ± 0.186 | 0.864 ± 0.128 | +0.010 [−0.103, +0.100], 2/5 folds |
+| Recall `<=70%` | 0.533 ± 0.380 | 0.667 ± 0.236 | — |
+| Recall `>70%` | 0.827 ± 0.119 | 0.720 ± 0.259 | — |
+
+The weighting moved recall in the intended direction but traded off
+obstructive recall (folds 3 and 5 dropped; fold 1 rose 0.42 → 0.75). The
+headline metric did not improve significantly and the run is single-seed, so
+power 2.0 is **not adopted**; the default remains power 1.0. A second seed and
+repeated partitions would be required before any claim.
+
+---
+
 ## 5. Planned experiment matrix and run order
 
-Status as of 2026-12-13: §4.5 and §4.6 done; binary task adopted and confirmed on two seeds.
+Status as of 2026-12-19: §4.5–§4.9 done; binary task adopted, repeated-split
+variance and brightness confound quantified, operating points reported, E19
+class-weight test run.
 
 1. ~~**Smoke test (fold 1, 1 seed).**~~ done — see §3.
 2. ~~**E1 vs E2, all folds, fixed budget** (D-008).~~ done (§4.1): augmentation does not
@@ -745,10 +941,18 @@ Status as of 2026-12-13: §4.5 and §4.6 done; binary task adopted and confirmed
 8. ~~**Confirm the binary task on a second seed.**~~ done (§4.6): replicated, 0.695 ± 0.134
    pooled, paired +0.171 over three-class [0.030, 0.292], 9/10 folds. `--task` now defaults
    to `binary`.
-9. **Attack the non-obstructive class.** Binary recall is 0.53–0.67 (`<=70%`) vs 0.75–0.83
-   (`>70%`). Lighter class weighting, threshold selection on training folds only, or a
-   patient-level decision rule — measured on balanced accuracy and AUC, never accuracy.
-   This is the next honest experiment.
+9. ~~**Attack the non-obstructive class.**~~ partly done (§4.9): unbiased operating
+   points reported (D-019) and stronger class weighting tested as E19 (D-021). E19 traded
+   obstructive recall for non-obstructive recall with no significant balanced-accuracy gain
+   and is not adopted. Still open: a training-fold-only decision rule if desired.
+10. ~~**Tighten split variance with repeated patient-level partitions.**~~ done (§4.8):
+    three partitions give partition-level balanced accuracy 0.667 ± 0.027 and AUC
+    0.763 ± 0.088. Splits 99 and 2024 generated but not yet trained.
+11. ~~**Close the brightness question quantitatively.**~~ done (§4.7): scale-invariant
+    statistics remain class-correlated; overlap-subset AUC is lower (warning, n=22).
+12. **Acquisition-confound control.** Pre-specify histogram matching / CLAHE or evaluate
+    on intensity-matched external data, and report the overlap stratum separately. Highest
+    value remaining direction.
 
 Cost note: 5 folds × 2 conditions × 60 epochs is 10 runs at roughly 6 min/fold, about
 1 hour per seed pair on the RTX 4050.
@@ -761,9 +965,12 @@ Cost note: 5 folds × 2 conditions × 60 epochs is 10 runs at roughly 6 min/fold
   validation fold is used for selection. Disclose it; keep a fixed-budget table.
 - **Tiny validation sets.** 8–9 patients, 1–2 per minority class. A single patient changes
   macro F1 by ~0.11–0.33 depending on the fold.
-- **No held-out test set.** CV validation doubles as model selection. Nested CV or a
-  repeated split would be more rigorous; note this as a limitation rather than pretending
-  otherwise.
+- **No held-out test set.** CV validation doubles as model selection. Repeated patient-level
+  splits (D-020, §4.8) now quantify split variance; nested CV is still not implemented.
+- **Acquisition confound.** Scale-invariant image structure is class-correlated after
+  standardization (§4.7); overlap-subset AUC is lower.
+- **Split variance.** AUC ranges 0.670–0.844 across three partitions; quote the repeated
+  partition estimate, not the best partition.
 - **Augmentation variance.** Seeds matter more with augmentation on; do not compare
   single runs.
 - **Worker count.** `num_workers` changes the RNG stream. Fix it across compared runs.
@@ -827,11 +1034,16 @@ therefore kept on the btrfs home partition.
 | Verified stack | torch 2.15.0+cu132, torchvision 0.29.2+cu132, CUDA available on RTX 4050 Laptop |
 | Verification | `pytest`: 44 passed; `ruff check src tests`: clean; 5-fold smoke run completed |
 
+**Current machine note (2026-12-19):** `~/.venvs/cadica` is not present on this machine;
+the working interpreter is the workspace venv `../.venv/bin/python` (CPython 3.14,
+torch 2.11.0+cu128, CUDA available on the RTX 4050 Laptop). `CADICA_DATA_ROOT` is still
+required. With that environment set, `pytest` reports 73 passed.
+
 Activate and point at the dataset:
 
 ```bash
-source ~/.venvs/cadica/bin/activate
-export CADICA_DATA_ROOT="/run/media/shaunak/DATA/Coronary Research/CADICA a new dataset for coronary artery disease/CADICA/CADICA"
+export CADICA_DATA_ROOT="/run/media/shaunakmishra25/DATA/Coronary Research/CADICA a new dataset for coronary artery disease/CADICA/CADICA"
+# From ClassificationImplementations/, use ../.venv/bin/python (or activate ../.venv)
 ```
 
 Run the fixed-budget headline protocol (early stopping off):
