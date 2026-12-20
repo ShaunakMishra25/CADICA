@@ -13,13 +13,31 @@ assumption that should be justified by an ablation rather than applied silently.
 from __future__ import annotations
 
 import torch
+from PIL import Image, ImageOps
 from torchvision import transforms
 
 #: Default input resolution used by the baseline CNN.
 IMAGE_SIZE = 224
 
 #: Supported per-image intensity normalization modes.
-INTENSITY_NORM_MODES = ("none", "standardize")
+INTENSITY_NORM_MODES = ("none", "standardize", "equalize")
+
+
+class EqualizeHistogram:
+    """Equalize each frame's intensity histogram before resizing and z-scoring.
+
+    Global histogram equalization maps every image to an approximately uniform
+    intensity distribution, removing not only affine brightness/contrast but also
+    marginal intensity-distribution shape (skewness). It is a pre-specified
+    confound-control probe, not the adopted default. Frames are converted to
+    grayscale so all three RGB channels receive the same transform.
+    """
+
+    def __call__(self, image: Image.Image) -> Image.Image:
+        return ImageOps.equalize(image.convert("L")).convert("RGB")
+
+    def __repr__(self) -> str:
+        return f"{self.__class__.__name__}()"
 
 
 class PerImageStandardize:
@@ -121,12 +139,16 @@ def build_train_transform(
         Probability of a horizontal flip. Defaults to ``0.0`` (disabled) because
         flips change coronary laterality. Enable only after an ablation.
     intensity_norm:
-        ``"none"`` or ``"standardize"`` for per-image zero-mean/unit-variance
-        normalization. Must match the evaluation transform.
+        ``"none"``, ``"standardize"`` (per-image zero-mean/unit-variance), or
+        ``"equalize"`` (global histogram equalization followed by
+        standardization). Must match the evaluation transform.
     """
     _validate_intensity_norm(intensity_norm)
 
     ops: list[object] = []
+
+    if intensity_norm == "equalize":
+        ops.append(EqualizeHistogram())
 
     if horizontal_flip_p > 0:
         ops.append(transforms.RandomHorizontalFlip(p=horizontal_flip_p))
@@ -148,7 +170,7 @@ def build_train_transform(
         ]
     )
 
-    if intensity_norm == "standardize":
+    if intensity_norm in ("standardize", "equalize"):
         ops.append(PerImageStandardize())
 
     return transforms.Compose(ops)
@@ -161,12 +183,17 @@ def build_eval_transform(
     """Build the deterministic transform used for validation and testing."""
     _validate_intensity_norm(intensity_norm)
 
-    ops: list[object] = [
-        transforms.Resize((image_size, image_size)),
-        transforms.ToTensor(),
-    ]
+    ops: list[object] = []
+    if intensity_norm == "equalize":
+        ops.append(EqualizeHistogram())
+    ops.extend(
+        [
+            transforms.Resize((image_size, image_size)),
+            transforms.ToTensor(),
+        ]
+    )
 
-    if intensity_norm == "standardize":
+    if intensity_norm in ("standardize", "equalize"):
         ops.append(PerImageStandardize())
 
     return transforms.Compose(ops)

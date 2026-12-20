@@ -111,3 +111,20 @@ def test_intensity_norm_rejects_unknown_mode() -> None:
         build_eval_transform(intensity_norm="clahe")
     with pytest.raises(ValueError):
         build_train_transform(intensity_norm="clahe")
+
+
+def test_equalize_intensity_norm_is_deterministic_and_standardized() -> None:
+    transform = build_eval_transform(intensity_norm="equalize")
+    image = make_gradient()
+
+    first = transform(image)
+    second = transform(image)
+
+    assert first.shape == (3, 224, 224)
+    assert torch.equal(first, second)
+    assert float(first.mean()) == pytest.approx(0.0, abs=1e-4)
+    assert float(first.std(unbiased=False)) == pytest.approx(1.0, abs=1e-3)
+    # Equalization removes the gradient's non-uniform marginal shape before
+    # standardization, so channels remain identical grayscale copies.
+    assert torch.allclose(first[0], first[1])
+    assert torch.allclose(first[0], first[2])

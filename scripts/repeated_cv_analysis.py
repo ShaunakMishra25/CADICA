@@ -102,6 +102,76 @@ def bootstrap_ci(values: list[float], n_boot: int, rng: np.random.Generator) -> 
     return float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5))
 
 
+def _oof_arrays(table: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    actual = table["actual"].astype(int).to_numpy()
+    predicted = table["predicted"].astype(int).to_numpy()
+    ranks = table.groupby("fold")["p_>70%"].rank(pct=True).to_numpy()
+    return actual, predicted, ranks
+
+
+def _bootstrap_metrics(
+    actual: np.ndarray, predicted: np.ndarray, ranks: np.ndarray
+) -> dict[str, float] | None:
+    if len(np.unique(actual)) < 2:
+        return None
+    return {
+        "accuracy": accuracy_score(actual, predicted),
+        "balanced_accuracy": balanced_accuracy_score(actual, predicted),
+        "macro_f1": f1_score(actual, predicted, average="macro", zero_division=0),
+        "auc_rank_pooled": roc_auc_score(actual, ranks),
+        "recall_non_obstructive": float((predicted[actual == 0] == 0).mean()),
+        "recall_obstructive": float((predicted[actual == 1] == 1).mean()),
+    }
+
+
+def partition_patient_bootstrap_ci(
+    tables: list[pd.DataFrame],
+    n_boot: int,
+    rng: np.random.Generator,
+) -> dict[str, list[float]]:
+    """Bootstrap patients within each partition, then average partition metrics.
+
+    This captures patient-sampling uncertainty conditional on the observed
+    partitions; it is reported alongside the across-partition std rather than
+    replacing it. Replicates in which a resampled partition has only one class
+    are skipped.
+    """
+    arrays = [_oof_arrays(table) for table in tables]
+    metric_names = [
+        "accuracy",
+        "balanced_accuracy",
+        "macro_f1",
+        "auc_rank_pooled",
+        "recall_non_obstructive",
+        "recall_obstructive",
+    ]
+    draws: dict[str, list[float]] = {name: [] for name in metric_names}
+    attempts = 0
+    max_attempts = max(n_boot * 5, n_boot + 100)
+    while len(draws["accuracy"]) < n_boot and attempts < max_attempts:
+        attempts += 1
+        per_partition: dict[str, list[float]] = {name: [] for name in metric_names}
+        valid = True
+        for actual, predicted, ranks in arrays:
+            idx = rng.integers(0, len(actual), size=len(actual))
+            values = _bootstrap_metrics(actual[idx], predicted[idx], ranks[idx])
+            if values is None:
+                valid = False
+                break
+            for name in metric_names:
+                per_partition[name].append(values[name])
+        if valid:
+            for name in metric_names:
+                draws[name].append(float(np.mean(per_partition[name])))
+    return {
+        name: [
+            float(np.percentile(draws[name], 2.5)),
+            float(np.percentile(draws[name], 97.5)),
+        ]
+        for name in metric_names
+    }
+
+
 def main() -> None:
     args = parse_args()
     rng = np.random.default_rng(args.seed)
@@ -109,9 +179,11 @@ def main() -> None:
     all_fold_rows: list[dict[str, float]] = []
     partition_rows: list[dict[str, float]] = []
     per_tag_folds: dict[str, list[float]] = {}
+    all_tables: list[pd.DataFrame] = []
 
     for index, run_tag in enumerate(args.tags):
         tables = load_predictions(run_tag)
+        all_tables.append(pd.concat(tables, ignore_index=True))
         folds = fold_metrics(tables)
         for row in folds:
             row["run_tag"] = run_tag
@@ -164,6 +236,9 @@ def main() -> None:
                 "recall_obstructive",
             ]
         },
+        "partition_level_ci95_patient_bootstrap": partition_patient_bootstrap_ci(
+            all_tables, args.bootstrap, rng
+        ),
         "per_partition": part_df.to_dict(orient="records"),
     }
 
@@ -188,6 +263,9 @@ def main() -> None:
     print("\nMean +/- std across partitions:")
     for metric, row in summary["partition_level"].items():
         print(f"  {metric:<24} {row['mean']:.4f} +/- {row['std']:.4f}  values={row['values']}")
+    print("\nPatient-bootstrap 95% CI for the partition-level mean:")
+    for metric, (lo, hi) in summary["partition_level_ci95_patient_bootstrap"].items():
+        print(f"  {metric:<24} [{lo:.4f}, {hi:.4f}]")
     print(f"\nWrote {out_path}")
 
 

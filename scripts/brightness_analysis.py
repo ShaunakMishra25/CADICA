@@ -15,9 +15,9 @@ This script measures, per patient (mean over all sampled frames):
   (skewness, kurtosis, gradient energy / raw std, entropy);
 * class-wise means and univariate AUCs with permutation p-values;
 * correlation of E15/E18 model scores with each statistic;
-* an inverse-propensity-weighted brightness-matched control: reweight
-  patients so the raw-mean-intensity distribution is independent of class,
-  then recompute the model AUC under those weights.
+* a brightness-overlap control: recompute model AUC only in the raw-intensity
+  region where both classes actually overlap (inverse-propensity reweighting
+  would extrapolate outside the non-obstructive group's support).
 
 Outputs ``results/brightness_analysis.json`` and prints a readable summary.
 No model is trained or tuned here; this is a measurement / confound check.
@@ -70,7 +70,11 @@ def frame_statistics(path: Path) -> dict[str, float]:
     """Return raw and scale-invariant intensity/structure statistics for a frame."""
     with Image.open(path) as image:
         gray = np.asarray(image.convert("L"), dtype=np.float32) / 255.0
+    return array_statistics(gray)
 
+
+def array_statistics(gray: np.ndarray) -> dict[str, float]:
+    """Compute raw and scale-invariant intensity/structure statistics on [0, 1]."""
     mean = float(gray.mean())
     std = float(gray.std())
     p05, p95 = np.percentile(gray, [5, 95])

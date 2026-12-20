@@ -90,3 +90,31 @@ weaker score correlation (−0.14 / −0.22 overall).
    and report performance separately in the overlap stratum. Until then,
    report these numbers as subject to an acquisition confound, and do not
    claim vessel-anatomy generalisation from this single-centre cohort.
+
+## Preprocessing probe: does histogram equalization remove the shortcut?
+
+`scripts/preprocessing_probe.py` applies global histogram equalization to every
+frame (before resizing and z-scoring) and repeats the per-patient feature
+analysis (`results/preprocessing_probe.json`, 2,000 permutations, 3,042 frames /
+42 patients):
+
+| Feature | Baseline z-score AUC (p) | Equalize + z-score AUC (p) |
+|---|---:|---:|
+| Raw mean intensity | 0.184 (0.0010) | 0.671 (0.0755) |
+| Raw intensity std | 0.217 (0.0010) | 0.602 (0.2919) |
+| Standardized gradient energy | 0.212 (0.0025) | **0.202 (0.0010)** |
+| Standardized Laplacian energy | 0.189 (0.0015) | **0.184 (0.0015)** |
+| Standardized skewness | 0.811 (0.0010) | 0.395 (0.2859) |
+| Standardized entropy | 0.472 (0.7856) | 0.395 (0.2889) |
+
+- **Equalization removes the marginal-distribution shortcut:** skewness and
+  entropy become class-uninformative (p > 0.28), and raw mean/std lose
+  significance (p = 0.076 / 0.292; small residual differences reflect discrete
+  histogram/background fraction).
+- **It does not remove the local edge-energy shortcut:** relative gradient and
+  Laplacian energy remain strongly class-correlated after equalization
+  (inverted AUC ≈ 0.80, p ≤ 0.002). This is a stronger control than affine
+  standardization but still does not isolate vessel anatomy from acquisition
+  sharpness/contrast.
+- The corresponding equalized-input model run is reported in
+  [`final_report.md`](final_report.md) §4.6 and `experiments.md` §4.7.

@@ -6,9 +6,10 @@ benchmark built with PyTorch.
 
 > **Status:** data preparation, sampling, patient-level cross-validation, dataset, model,
 > training/evaluation CLI, experiment log, validated binary formulation, repeated-split CV
-> (3 partitions: balanced accuracy 0.667 ± 0.027, AUC 0.763 ± 0.088), operating-point
-> analysis, brightness-confound analysis, and a final report are implemented and tested
-> (73 tests). See [`docs/final_report.md`](docs/final_report.md) for the consolidated report.
+> (5 partitions: balanced accuracy 0.686 ± 0.035, AUC 0.776 ± 0.065), operating-point
+> analysis, brightness-confound analysis, histogram-equalization probe, and a final report
+> are implemented and tested (74 tests). See [`docs/final_report.md`](docs/final_report.md)
+> for the consolidated report.
 
 > **Looking for the results?** [`docs/progress.md`](docs/progress.md) is the reviewer-facing
 > chronological record: what was tried, what happened, and what is ruled out.
@@ -188,7 +189,9 @@ the three-class decision rule was discarding it. See `docs/experiments.md` §4.6
 
 Useful options: `--run-tag`, `--seed`, `--lr`, `--num-workers`, `--device`, `--augment`,
 `--no-early-stopping`, `--es-patience`, `--es-min-epochs`, `--scheduler`,
-`--intensity-norm {none,standardize}`, `--loss {ce,weighted_ce,focal}`,
+`--intensity-norm {none,standardize,equalize}` (`equalize` adds global histogram
+equalization before standardization as an acquisition-confound probe),
+`--loss {ce,weighted_ce,focal}`,
 `--class-weight-power` (1.0 full inverse-frequency weighting, 0.5 softer, 0.0 off),
 `--sampler {balanced,none}`, `--eval-aggregation {patient_mean,video_mean,video_max}`,
 `--task {3class,binary}`, `--backbone {cnn,resnet18,efficientnet_b0}`,
@@ -309,6 +312,7 @@ record lives in [`docs/progress.md`](docs/progress.md).
 | `scripts/repeated_cv_analysis.py` | Fold- and partition-level summary across repeated CV tags |
 | `scripts/operating_points.py` | Unbiased ROC operating table (no validation threshold tuning) |
 | `scripts/brightness_analysis.py` | Raw vs scale-invariant image statistics and brightness-overlap control |
+| `scripts/preprocessing_probe.py` | Feature-level probe of histogram equalization as a confound control |
 | `scripts/compare_runs.py` | Paired per-fold comparison with bootstrap CI |
 | `scripts/predict_patient.py` | Patient-level inference demo from a saved checkpoint |
 | `scripts/make_report_figures.py` | Rebuild `docs/figures/` from saved results |
@@ -318,6 +322,7 @@ python scripts/make_repeated_splits.py --seeds 7 13 99 2024
 python scripts/repeated_cv_analysis.py --tags e15_bin_cnn_s42 r7_bin_s42 r13_bin_s42
 python scripts/operating_points.py --run-tag e15_bin_cnn_s42
 python scripts/brightness_analysis.py --permutations 2000
+python scripts/preprocessing_probe.py --permutations 2000
 python scripts/predict_patient.py \
   --checkpoint checkpoints/e18_bin_cnn_s137_fold_1_last.pt --patient p16
 python scripts/make_report_figures.py

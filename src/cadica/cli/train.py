@@ -171,12 +171,14 @@ def parse_args() -> argparse.Namespace:
 
     parser.add_argument(
         "--intensity-norm",
-        choices=("none", "standardize"),
+        choices=("none", "standardize", "equalize"),
         default="standardize",
         help=(
             "Per-image intensity normalization applied to both splits. "
             "'standardize' removes per-frame exposure differences and is the "
-            "adopted default (E9, D-013); use 'none' for the E1 baseline."
+            "adopted default (E9, D-013); 'equalize' adds global histogram "
+            "equalization as a confound-control probe; use 'none' for the E1 "
+            "baseline."
         ),
     )
 

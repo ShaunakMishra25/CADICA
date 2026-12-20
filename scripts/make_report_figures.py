@@ -22,6 +22,8 @@ REPEATED_TAGS = [
     ("split 42 (E15)", "e15_bin_cnn_s42"),
     ("split 7", "r7_bin_s42"),
     ("split 13", "r13_bin_s42"),
+    ("split 99", "r99_bin_s42"),
+    ("split 2024", "r2024_bin_s42"),
 ]
 
 
@@ -221,12 +223,65 @@ def plot_brightness() -> None:
     plt.close(fig)
 
 
+def plot_preprocessing_probe() -> None:
+    path = RESULTS_DIR / "preprocessing_probe.json"
+    if not path.exists():
+        return
+    data = json.loads(path.read_text())
+    features = data["features"]
+    keys = [
+        "std_grad_energy",
+        "std_laplacian_energy",
+        "std_skew",
+        "std_entropy",
+        "raw_mean",
+    ]
+    labels = [
+        "Std. gradient energy",
+        "Std. Laplacian energy",
+        "Std. skewness",
+        "Std. entropy",
+        "Raw mean intensity",
+    ]
+    base = [features[key]["base_auc"] for key in keys]
+    equalized = [features[key]["eq_auc"] for key in keys]
+    positions = np.arange(len(keys))
+    width = 0.36
+    fig, ax = plt.subplots(figsize=(7.2, 3.8))
+    ax.bar(
+        positions - width / 2,
+        base,
+        width,
+        label="z-score (adopted)",
+        color="#2b6cb0",
+    )
+    ax.bar(
+        positions + width / 2,
+        equalized,
+        width,
+        label="histogram equalize + z-score",
+        color="#dd6b20",
+    )
+    ax.axhline(0.5, color="gray", linestyle="--", linewidth=1)
+    ax.set_xticks(positions)
+    ax.set_xticklabels(labels, rotation=18, ha="right")
+    ax.set_ylim(0, 1)
+    ax.set_ylabel("Patient-level AUC for >70%")
+    ax.set_title("Does histogram equalization remove class-correlated image statistics?")
+    ax.legend(frameon=False, fontsize=8, loc="upper left")
+    ax.grid(axis="y", alpha=0.25)
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "preprocessing_probe.png", dpi=180)
+    plt.close(fig)
+
+
 def main() -> None:
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     plot_repeated_cv()
     plot_binary_confusion()
     plot_roc()
     plot_brightness()
+    plot_preprocessing_probe()
     print(f"Wrote figures to {FIG_DIR}")
     for p in sorted(FIG_DIR.glob("*.png")):
         print(" ", p.name)

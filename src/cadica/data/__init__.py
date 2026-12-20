@@ -10,6 +10,7 @@ from cadica.data.loader import (
 from cadica.data.sampling import build_sampled_frames, evenly_spaced_indices
 from cadica.data.transforms import (
     AddGaussianNoise,
+    EqualizeHistogram,
     PerImageStandardize,
     build_eval_transform,
     build_train_transform,
@@ -17,6 +18,7 @@ from cadica.data.transforms import (
 
 __all__ = [
     "AddGaussianNoise",
+    "EqualizeHistogram",
     "PerImageStandardize",
     "CADICADataset",
     "build_eval_transform",

@@ -45,15 +45,20 @@ The main findings, in order of evidential strength:
    remain strongly class-correlated. Inside the narrow intensity-overlap
    region (22 patients, 8 positive), model AUC falls from 0.84 to 0.73 (seed
    42) and 0.66 (seed 137). This is the single biggest threat to any clinical
-   interpretation of the ~0.85 AUC.
-4. **Repeated partition cross-validation shows stable balanced accuracy but
-   large split variance in AUC.** Across three patient-level partitions
-   (15 fold-runs), partition-level out-of-fold balanced accuracy is
-   **0.667 ± 0.027** (0.661 / 0.696 / 0.643) and macro F1 **0.664 ± 0.026**,
-   while rank-pooled AUC ranges **0.670–0.844** (mean **0.763 ± 0.088**).
-   Fold-level balanced accuracy is 0.658 ± 0.183. The original partition is on
-   the optimistic end for AUC, so the ~0.85 figure should not be treated as a
-   partition-independent property.
+   interpretation of the ~0.85 AUC. A histogram-equalization probe removes
+   marginal-distribution signals (skewness relevance drops from AUC 0.811 to
+   0.395) but not relative edge-energy class differences; the single-partition
+   equalized-input run (E22) has lower AUC (0.741 vs 0.854) without a
+   significant paired difference
+   ([§4.6](#46-histogram-equalization-as-a-confound-control-probe)).
+4. **Repeated partition cross-validation confirms the binary result.**
+   Across five patient-level partitions (25 fold-runs), partition-level
+   out-of-fold balanced accuracy is **0.686 ± 0.035**
+   (0.661 / 0.696 / 0.643 / 0.696 / 0.732) and macro F1 **0.687 ± 0.040**.
+   Rank-pooled AUC is **0.776 ± 0.065** (range 0.670–0.844), and fold-level
+   balanced accuracy is 0.679 ± 0.163. The original partition is still on the
+   optimistic end for AUC, but the five-partition estimate is more stable than
+   the earlier three-partition estimate.
 5. **Targeted attempts to fix the non-obstructive under-call did not produce a
    confirmed improvement.** The unbiased ROC operating table is reported
    without threshold tuning ([§4.5](#45-operating-points-and-the-non-obstructive-class)).
@@ -186,10 +191,10 @@ Per-class binary recall is the remaining weakness: `<=70%` recall is 0.533
 
 ### 4.3 Repeated patient-level cross-validation
 
-Two independent stratified patient-level 5-fold partitions were generated with
-training seeds 7 and 13 (`scripts/make_repeated_splits.py`) and run with the
-same fixed-budget binary recipe and training seed 42, alongside the original
-seed-42 partition (E15). Splits 99 and 2024 were generated but not trained.
+Four independent stratified patient-level 5-fold partitions were generated with
+split seeds 7, 13, 99, and 2024 (`scripts/make_repeated_splits.py`) and run with
+the same fixed-budget binary recipe and training seed 42, alongside the original
+seed-42 partition (E15).
 
 Partition-level out-of-fold metrics (each patient scored once by a model that
 never saw that patient):
@@ -199,26 +204,30 @@ never saw that patient):
 | Original (split 42) | `e15_bin_cnn_s42` | 0.714 | 0.661 | 0.666 | 0.844 | 0.500 | 0.821 |
 | Split 7 | `r7_bin_s42` | 0.714 | 0.696 | 0.689 | 0.776 | 0.643 | 0.750 |
 | Split 13 | `r13_bin_s42` | 0.667 | 0.643 | 0.637 | 0.670 | 0.571 | 0.714 |
-| **Mean ± std** | | **0.698 ± 0.027** | **0.667 ± 0.027** | **0.664 ± 0.026** | **0.763 ± 0.088** | **0.571 ± 0.071** | **0.762 ± 0.055** |
+| Split 99 | `r99_bin_s42` | 0.738 | 0.696 | 0.700 | 0.804 | 0.571 | 0.821 |
+| Split 2024 | `r2024_bin_s42` | 0.786 | 0.732 | 0.744 | 0.784 | 0.571 | 0.893 |
+| **Mean ± std** | | **0.724 ± 0.043** | **0.686 ± 0.035** | **0.687 ± 0.040** | **0.776 ± 0.065** | **0.571 ± 0.051** | **0.800 ± 0.070** |
 
-Across all 15 fold-runs, fold-level metrics are: accuracy 0.697 ± 0.118,
-balanced accuracy 0.658 ± 0.183 (bootstrap 95% CI [0.568, 0.747]),
-macro F1 0.631 ± 0.179 [0.542, 0.717], AUC 0.763 ± 0.245 [0.631, 0.876],
-recall `<=70%` 0.556 ± 0.392, recall `>70%` 0.760 ± 0.118.
+Across all 25 fold-runs, fold-level metrics are: accuracy 0.722 ± 0.118,
+balanced accuracy 0.679 ± 0.163 (bootstrap 95% CI [0.617, 0.740]),
+macro F1 0.664 ± 0.165 [0.601, 0.726], AUC 0.779 ± 0.211 [0.694, 0.856],
+recall `<=70%` 0.560 ± 0.326, recall `>70%` 0.799 ± 0.123. A patient-level
+bootstrap of the partition means gives 95% CIs: balanced accuracy
+[0.619, 0.752], macro F1 [0.613, 0.747], AUC [0.699, 0.847].
 
 Interpretation:
 
-- **Balanced accuracy replicates across partitions** (0.643–0.696), which
+- **Balanced accuracy replicates across partitions** (0.643–0.732), which
   supports the binary result being above chance rather than a single lucky
-  split.
-- **AUC is not stable across partitions.** The original split's 0.844 is the
-  highest of the three; split 13 gives 0.670. With only 42 patients (14
-  non-obstructive) and 8–9 validation patients per fold, the ranking metric has
-  wide split-to-split variance. The project therefore reports 0.763 ± 0.088 as
-  the repeated-partition AUC estimate and no longer describes ~0.85 as a fixed
-  dataset property.
+  split. The five-partition estimate (0.686 ± 0.035) is slightly higher and
+  more precise than the earlier three-partition estimate.
+- **AUC is moderately split-sensitive.** The original split's 0.844 remains the
+  highest, split 13 gives 0.670, and the five-partition mean is 0.776 ± 0.065.
+  With only 42 patients (14 non-obstructive) and 8–9 validation patients per
+  fold, the ranking metric still varies enough that ~0.85 should not be quoted
+  as a fixed dataset property.
 - **The non-obstructive error mode persists** in every partition (recall
-  0.50–0.64), and the fold-level std for `<=70%` recall (0.392) shows how few
+  0.50–0.64), and the fold-level std for `<=70%` recall (0.326) shows how few
   negative patients each fold contains.
 
 ### 4.4 Brightness and contrast confound
@@ -282,6 +291,42 @@ folds won. The single-seed result is not replicated; power 2.0 remains
 exploratory and the default stays at power 1.0. If pursued, it needs a second
 seed and repeated partitions before any claim.
 
+### 4.6 Histogram equalization as a confound-control probe
+
+Global histogram equalization maps each frame to an approximately uniform
+intensity distribution, removing marginal-distribution shape differences
+(skewness, entropy) on top of the affine differences already removed by
+z-scoring. It is parameter-free and applied to each frame independently.
+
+**Feature-level probe** (`scripts/preprocessing_probe.py`, 3,042 frames / 42
+patients, 2,000 permutations):
+
+| Feature | Baseline z-score AUC (p) | Equalize + z-score AUC (p) |
+|---|---:|---:|
+| Raw mean intensity | 0.184 (0.0010) | 0.671 (0.0755) |
+| Raw intensity std | 0.217 (0.0010) | 0.602 (0.2919) |
+| Standardized gradient energy | 0.212 (0.0025) | **0.202 (0.0010)** |
+| Standardized Laplacian energy | 0.189 (0.0015) | **0.184 (0.0015)** |
+| Standardized skewness | 0.811 (0.0010) | 0.395 (0.2859) |
+| Standardized entropy | 0.472 (0.7856) | 0.395 (0.2889) |
+
+Equalization removes the marginal-shape signals (skewness/entropy become
+class-uninformative; raw mean/std lose significance), but relative edge energy
+remains strongly class-correlated (inverted AUC ≈ 0.80, p ≤ 0.002).
+
+**Model-level probe (E22).** Rerunning the frozen binary recipe on the
+original split 42 with `--intensity-norm equalize` gives fold balanced accuracy
+0.663 ± 0.183 (vs 0.680 ± 0.183 for E15; paired Δ −0.017, 95% CI [−0.117,
++0.083], 1/5 folds), macro F1 0.637 ± 0.196, and fold AUC 0.741 ± 0.155 (paired
+Δ −0.113, CI [−0.244, +0.018], 1/5 folds). Partition-level out-of-fold balanced
+accuracy is 0.643 and rank-pooled AUC 0.727 (E15: 0.844). E22 scores no longer
+track skewness (Spearman +0.07 vs +0.45) or raw mean intensity (+0.13 vs
+−0.43), yet correlate moderately with equalized edge energy (−0.26) and remain
+correlated with E15 (probability rho 0.85). Removing the marginal shortcut
+weakens but does not eliminate classification; the probe is single-partition
+with an interval spanning no difference, so equalization is **not adopted** and
+does not by itself establish anatomical signal.
+
 ---
 
 ## 5. Discussion
@@ -291,13 +336,17 @@ seed and repeated partitions before any claim.
 - On this cohort, patient-level binary obstructive-disease classification is
   feasible above chance: pooled two-seed balanced accuracy is 0.695 ± 0.134
   on the original partition, and repeated-partition out-of-fold balanced
-  accuracy is 0.667 ± 0.027. The binary task has a clear, replicated advantage
+  accuracy is 0.686 ± 0.035. The binary task has a clear, replicated advantage
   over the three-class task for the pre-registered metric.
 - Balanced accuracy is stable across two training seeds on the original
-  partition and across three re-shuffled patient-level partitions, whereas AUC
-  varies substantially with the partition (0.670–0.844, mean 0.763 ± 0.088).
+  partition and across five re-shuffled patient-level partitions, whereas AUC
+  varies moderately with the partition (0.670–0.844, mean 0.776 ± 0.065).
 - The exploratory class-weight change (E19) traded obstructive for
   non-obstructive recall with no confirmed balanced-accuracy or AUC gain.
+- Histogram equalization removes class-correlated marginal-shape image
+  statistics, but equalized-input performance is lower (single-partition E22)
+  and residual edge-energy correlation remains; neither result resolves the
+  acquisition confound.
 - The pipeline is leak-free at the patient level, deterministic, tested
   (pytest), and documented with full provenance.
 
@@ -319,8 +368,9 @@ seed and repeated partitions before any claim.
 1. **Sample size:** 42 patients, 6 in the rarest three-class group; each
    validation fold has 8–9 patients.
 2. **Confound:** brightness and scale-invariant structure differences are
-   class-correlated; overlap-subset performance is lower and estimated from
-   only 22 patients.
+   class-correlated; overlap-subset performance is lower (estimated from only
+   22 patients), and histogram equalization removes the marginal-distribution
+   component but not local edge energy.
 3. **Protocol:** cross-validation validation folds double as model-selection
    folds; early-stopped / best-epoch numbers are selection-biased and reported
    only as secondary.
@@ -329,10 +379,9 @@ seed and repeated partitions before any claim.
    vessels.
 5. **Calibration:** no probability calibration was performed; operating
    points are reported rather than tuned on validation.
-6. **Split coverage:** repeated CV used three patient-level partitions (15
-   fold-runs); two additional generated splits (seeds 99 and 2024) were not
-   trained, and all partitions share the same 42 patients. AUC split variance
-   remains wide (0.670–0.844).
+6. **Split coverage:** repeated CV used five patient-level partitions (25
+   fold-runs), but all partitions share the same 42 patients. AUC split
+   variance remains moderate (0.670–0.844, mean 0.776 ± 0.065).
 
 ---
 
@@ -400,6 +449,8 @@ All results are regenerated into `results/` (git-ignored); figures are in
   accuracy across repeated patient-level partitions.
 - `docs/figures/brightness_auc.png` — patient-level AUC of raw and
   scale-invariant image statistics versus the model AUC and overlap-subset AUC.
+- `docs/figures/preprocessing_probe.png` — class AUC of image statistics
+  before and after histogram equalization.
 
 ---
 
@@ -407,14 +458,16 @@ All results are regenerated into `results/` (git-ignored); figures are in
 
 On the CADICA cohort, the evidence favours a small, honest result: binary
 obstructive-disease classification with a simple from-scratch CNN is
-reproducible across two seeds and three patient-level partitions, and clearly
+reproducible across two seeds and five patient-level partitions, and clearly
 better than the original three-class framing for balanced accuracy. Across
-partitions, balanced accuracy is stable (0.667 ± 0.027) while AUC varies
-widely (0.763 ± 0.088, range 0.670–0.844), so the original ~0.85 should not be
-over-interpreted. Every attempt to improve capacity, augmentation, loss
+partitions, balanced accuracy is stable (0.686 ± 0.035) while AUC varies
+moderately (0.776 ± 0.065, range 0.670–0.844), so the original ~0.85 should
+not be over-interpreted. Every attempt to improve capacity, augmentation, loss
 weighting, or imbalance handling was negative or inside noise (E19's class
 weighting traded recall between classes without a confirmed gain). The main
 scientific caution is the acquisition confound: absolute brightness is removed
 by standardization, but class-correlated scale-invariant structure persists
-and overlap-subset discrimination is lower. Future work should validate on an
-external, intensity-matched cohort before claiming anatomical generalisation.
+and overlap-subset discrimination is lower. Histogram equalization removes the
+marginal-distribution component but not local edge-energy differences. Future
+work should validate on an external, intensity-matched cohort before claiming
+anatomical generalisation.
