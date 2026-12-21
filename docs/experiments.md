@@ -459,6 +459,7 @@ would not by itself prove anatomical signal.
 | 2026-12-20 | Added opt-in `--intensity-norm equalize` (global histogram equalization + z-score), `scripts/preprocessing_probe.py`, and patient-bootstrap CIs for partition-level repeated-CV means | `src/cadica/data/transforms.py`, `src/cadica/data/__init__.py`, `src/cadica/cli/train.py`, `tests/test_transforms.py`, `scripts/preprocessing_probe.py` (new), `scripts/repeated_cv_analysis.py`, `scripts/make_report_figures.py` | D-022 | `pytest`: 74 passed; probe shows equalization removes skew/entropy signals (p > 0.28) but not gradient/Laplacian energy (p ≤ 0.002) |
 | 2026-12-20 | Trained remaining repeated partitions split 99 and 2024 (E23, E24) and E22 equalized-input probe; updated repeated-CV analysis to five partitions | `results/*` (ignored), `data/folds/repeated/` (ignored) | D-020, D-022 | results in §4.7–§4.8; 25 fold-runs total for adopted recipe |
 | 2026-12-21 | Replicated the equalization probe on splits 7, 13, 99, 2024 (E26–E29); added paired repeated-CV comparison and brightness-overlap analysis scripts; rejected equalization | `scripts/compare_repeated.py` (new), `scripts/overlap_analysis.py` (new), `scripts/make_report_figures.py`, `results/*` (ignored) | D-022 | five-partition AUC 0.776 → 0.712 (Δ −0.064 [−0.128, −0.002]); overlap AUC 0.678 → 0.613; `pytest`: 74 passed |
+| 2026-12-21 | Ran E25 (binary, `--loss ce --sampler balanced`, seed 42) to close the D-017 binary-sampler corner; launched E30 (seed 137) | `results/*` (ignored) | D-017 | fold balanced accuracy 0.760 ± 0.117 vs 0.680; AUC 0.856 vs 0.854; paired bal +0.080 [−0.080, +0.233], 3/5; exploratory |
 
 ### Pending changes (not implemented yet)
 
@@ -470,7 +471,7 @@ would not by itself prove anatomical signal.
 | Perimeter of the negative result on augmentation | E8 shows scheduler interaction, not augmentation alone | needs `--scheduler none` control |
 | Acquisition-confound control (histogram matching / CLAHE / external matched cohort) | scale-invariant structure remains class-correlated (§4.7) | partly done: equalization probe replicated across five partitions and not adopted (§4.7.1–§4.7.2); needs external matched cohort and separate overlap reporting |
 | Repeated splits 99 and 2024 | tighten AUC split-variance estimate | **done** (E23, E24; §4.8): five partitions give AUC 0.776 ± 0.065 |
-| Binary + sampler balanced | close the D-017 oversampling-vs-weighting corner | running as E25 (`--loss ce --sampler balanced`, seed 42); result pending |
+| Binary + sampler balanced | close the D-017 oversampling-vs-weighting corner | E25 (seed 42) done: AUC unchanged, balanced accuracy +0.080 [−0.080, +0.233], 3/5 folds; second seed E30 running |
 
 ---
 
@@ -505,6 +506,7 @@ Add one row per condition actually run. Never overwrite a row; add a new one.
 | E22 | 2026-12-20 | binary task, scratch CNN, equalized input, original split | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.637 ± 0.196 | 0.663 ± 0.183 | confound-control probe (D-022); partition OOF bal acc 0.643, AUC 0.727; five-partition replication E26–E29 |
 | E23 | 2026-12-20 | binary task, scratch CNN, repeated split seed 99 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.689 ± 0.180 | 0.693 ± 0.179 | partition-level bal acc 0.696, AUC 0.804; D-020 |
 | E24 | 2026-12-20 | binary task, scratch CNN, repeated split seed 2024 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.737 ± 0.075 | 0.730 ± 0.069 | partition-level bal acc 0.732, AUC 0.784; D-020 |
+| E25 | 2026-12-21 | binary task, sampler-only imbalance handling | 5 | 1 (s42) | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.730 ± 0.100 | 0.760 ± 0.117 | AUC 0.856 ± 0.162; OOF bal acc 0.750 vs 0.661, OOF AUC 0.844 vs 0.844; paired bal +0.080 [−0.080, +0.233], 3/5; exploratory, second seed E30 running (D-017) |
 | E26 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 7 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.619 ± 0.119 | 0.637 ± 0.090 | partition OOF bal acc 0.661, AUC 0.778; D-022 |
 | E27 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 13 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.558 ± 0.186 | 0.577 ± 0.163 | partition OOF bal acc 0.589, AUC 0.657; D-022 |
 | E28 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 99 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.663 ± 0.236 | 0.680 ± 0.213 | partition OOF bal acc 0.679, AUC 0.680; D-022 |
@@ -1046,6 +1048,28 @@ obstructive recall (folds 3 and 5 dropped; fold 1 rose 0.42 → 0.75). The
 headline metric did not improve significantly and the run is single-seed, so
 power 2.0 is **not adopted**; the default remains power 1.0. A second seed and
 repeated partitions would be required before any claim.
+
+**E25 — sampler-only binary confirmation (exploratory, seed 42).** D-017 left
+the binary + `--sampler balanced` corner untested. E25 uses
+`--loss ce --sampler balanced` (sampler instead of weighted CE, avoiding double
+correction) with the otherwise frozen binary recipe:
+
+| Metric | E15 (weighted CE) | E25 (sampler) | Paired Δ (95% CI), folds won |
+|---|---:|---:|---:|
+| Balanced accuracy (fold) | 0.680 ± 0.183 | 0.760 ± 0.117 | +0.080 [−0.080, +0.233], 3/5 |
+| Macro F1 (fold) | 0.652 ± 0.195 | 0.730 ± 0.100 | +0.079 [−0.100, +0.256], 3/5 |
+| AUC (fold) | 0.854 ± 0.186 | 0.856 ± 0.162 | +0.001 [−0.103, +0.071], 3/5 |
+| Recall `<=70%` | 0.533 ± 0.380 | 0.733 ± 0.279 | — |
+| Recall `>70%` | 0.827 ± 0.119 | 0.787 ± 0.157 | — |
+| Partition OOF balanced accuracy | 0.661 | 0.750 | — |
+| Partition OOF rank-pooled AUC | 0.844 | 0.844 | — |
+
+The sampler moves the decision threshold toward the non-obstructive class and
+raises balanced accuracy in this single seed, but the ranking AUC is unchanged
+and every paired interval includes zero. This is consistent with D-017's
+analytic equivalence: the mechanism changes the prior/threshold, not the
+ranking. E25 is **not adopted**; a second training seed (E30) is running to
+test whether the balanced-accuracy shift replicates.
 
 ---
 
