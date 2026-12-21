@@ -518,6 +518,10 @@ Add one row per condition actually run. Never overwrite a row; add a new one.
 | E32 | 2026-12-21 | binary task, sampler-only, repeated split seed 13 | 5 | 1 (s42) | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.684 ± 0.144 | 0.717 ± 0.155 | partition OOF bal acc 0.732, AUC 0.806; D-017 |
 | E33 | 2026-12-21 | binary task, sampler-only, repeated split seed 99 | 5 | 1 (s42) | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.760 ± 0.172 | 0.777 ± 0.179 | partition OOF bal acc 0.768, AUC 0.765; D-017 |
 | E34 | 2026-12-21 | binary task, sampler-only, repeated split seed 2024 | 5 | 1 (s42) | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.739 ± 0.135 | 0.747 ± 0.127 | partition OOF bal acc 0.750, AUC 0.784; D-017 |
+| E35 | 2026-12-21 | binary task, sampler-only, second seed, split seed 7 | 5 | s137 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.771 ± 0.171 | 0.777 ± 0.175 | partition OOF bal acc 0.786, AUC 0.883; D-017 |
+| E36 | 2026-12-21 | binary task, sampler-only, second seed, split seed 13 | 5 | s137 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.692 ± 0.189 | 0.707 ± 0.190 | partition OOF bal acc 0.714, AUC 0.791; D-017 |
+| E37 | 2026-12-21 | binary task, sampler-only, second seed, split seed 99 | 5 | s137 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.713 ± 0.172 | 0.740 ± 0.175 | partition OOF bal acc 0.732, AUC 0.832; D-017 |
+| E38 | 2026-12-21 | binary task, sampler-only, second seed, split seed 2024 | 5 | s137 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.772 ± 0.092 | 0.797 ± 0.090 | partition OOF bal acc 0.786, AUC 0.776; D-017 |
 
 Results must be produced by the aggregation script so the numbers are reproducible.
 
