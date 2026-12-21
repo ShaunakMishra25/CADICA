@@ -39,6 +39,7 @@ Most things tried here pass (1) and (2) and fail (3) and (4). One thing has pass
 | **Balanced accuracy (same split, 2 seeds)** | **0.695 ± 0.134** (10 fold-runs) |
 | **Balanced accuracy (5 repeated splits)** | **0.686 ± 0.035** (partition-level, n=42 each) |
 | **AUC for `>70%` (5 repeated splits)** | **0.776 ± 0.065** (range 0.670–0.844) |
+| **Equalized-input probe (5 splits)** | AUC **0.712 ± 0.047**, balanced accuracy **0.661 ± 0.052** (not adopted) |
 | **Macro F1 (same split)** | 0.652 (s42) / 0.683 (s137) |
 
 Headline comparison, paired by fold and seed (n = 10):
@@ -69,8 +70,8 @@ three-partition value.
 - **Confound:** brightness/contrast analysis shows the adopted preprocessing removes affine
   brightness but not all class-correlated scale-invariant structure; overlap-subset AUC is
   lower (0.73 / 0.66 for E15 / E18). Histogram equalization removes marginal-distribution
-  cues but not local edge-energy differences; the single-partition E22 probe has lower AUC
-  (0.741 vs 0.854; paired CI [−0.244, +0.018]) and is not adopted.
+  cues but not local edge-energy differences; five-partition replication shows it lowers AUC
+  (0.712 vs 0.776) and does not selectively remove the overlap gap, so it is not adopted.
 - **Does not transfer:** single-centre CADICA, 42 patients. No external validation exists.
 
 ---
@@ -135,16 +136,21 @@ surviving z-scoring contribute to the model's apparent signal?
   p = 0.286) and entropy non-significant (0.472 → 0.395, p = 0.289), but relative
   gradient/Laplacian energy stays strongly class-correlated (inverted AUC ≈ 0.80,
   p ≤ 0.002).
-- Model probe E22 (original split 42, equalized input): fold balanced accuracy
-  0.663 ± 0.183 vs 0.680 ± 0.183 (paired Δ −0.017, CI [−0.117, +0.083], 1/5 folds);
-  fold AUC 0.741 ± 0.155 vs 0.854 ± 0.186 (Δ −0.113, CI [−0.244, +0.018], 1/5 folds);
-  OOF rank-pooled AUC 0.727 vs 0.844, OOF balanced accuracy 0.643 vs 0.661.
-- E22 scores no longer track skewness (+0.07 vs +0.45) or raw mean intensity
-  (+0.13 vs −0.43), still correlate with equalized edge energy (−0.26), and remain
-  correlated with E15 (probability rho 0.85).
-- Single-partition probe, interval spans no difference: **not adopted**. The result
-  weakens, but does not eliminate, the model signal and does not establish anatomical
-  validation.
+- Model probe replicated across five paired patient-level partitions (E22, E26–E29):
+  partition OOF balanced accuracy 0.661 ± 0.052 vs 0.686 ± 0.035 (Δ −0.025,
+  CI [−0.086, +0.031], 0/5 partitions); rank-pooled AUC 0.712 ± 0.047 vs
+  0.776 ± 0.065 (Δ −0.064, CI [−0.128, −0.002], 1/5); recall `<=70%`
+  0.471 ± 0.081 vs 0.571 ± 0.051 (Δ −0.100, CI [−0.210, +0.002]); recall `>70%`
+  0.850 ± 0.030 vs 0.800 ± 0.070 (Δ +0.050, CI [+0.006, +0.096], 4/5).
+  Fold-level paired AUC Δ −0.071 [−0.138, −0.011], 7/25 folds.
+- Equalized scores no longer track equalized raw mean intensity (+0.05 vs −0.53) or
+  equalized skewness (−0.03 vs +0.40), but still correlate with original-image
+  statistics and equalized edge energy (−0.20). In the 22-patient brightness-overlap
+  subset, AUC falls 0.678 → 0.613, about the same magnitude as the all-patient drop,
+  so equalization does not selectively remove the overlap gap.
+- **Not adopted.** Five-partition replication shows equalization significantly lowers
+  rank AUC and shifts recall toward the obstructive class; it removes useful contrast
+  information and does not establish anatomical validation.
 
 ### 2026-12-19 — Brightness and contrast confound quantified
 
@@ -340,13 +346,13 @@ macro F1 0.411 ± 0.187 at seed 42.
    seed 137 and alternative partitions.
 2. **Test an acquisition-confound control** — pre-specified histogram matching or CLAHE, or
    evaluate on intensity-matched external data; report performance separately in the
-   brightness-overlap stratum. This is more important than further architecture tuning.
-3. **Evaluate the histogram-equalization control on repeated partitions** — the feature
-   probe removes marginal-shape signals but not local edge energy; single-partition E22
-   showed lower AUC (0.741 vs 0.854, paired CI [−0.244, +0.018]) without a significant
-   paired difference, so equalization is not adopted. Replicate across partitions if
-   pursuing this control further.
-4. Optional: binary + `--sampler balanced` to close the oversampling question empirically.
+   brightness-overlap stratum. Histogram equalization has been tested and rejected; external
+   matched validation remains the highest-value direction.
+3. ~~**Evaluate the histogram-equalization control on repeated partitions**~~ done: five
+   paired partitions show lower rank AUC (0.712 vs 0.776; Δ −0.064 [−0.128, −0.002]) and no
+   selective removal of the overlap gap. Equalization is not adopted.
+4. **Binary + `--sampler balanced`** (E25) is running now with `--loss ce` to avoid double
+   correction; this closes the oversampling-vs-weighting corner noted in D-017.
 
 ---
 

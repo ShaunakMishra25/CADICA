@@ -403,16 +403,20 @@ differences without fitting anything on data.
 **Decision:** add `--intensity-norm equalize` (global histogram equalization on
 each grayscale frame, followed by per-image z-scoring) as an opt-in mode; keep
 `standardize` as the adopted default. Measure its effect first at feature level
-(`scripts/preprocessing_probe.py`) and then as E22 with the frozen binary
-recipe on the original five folds. Do not adopt without multi-partition
-evidence.
+(`scripts/preprocessing_probe.py`), then as E22 and E26–E29 with the frozen
+binary recipe on five patient-level partitions. Do not adopt without
+multi-partition evidence.
 **Alternatives rejected:** CLAHE (tile/clip parameters and not installed);
 histogram matching to a dataset reference (requires fitting a reference and can
 leak split information); adopting equalization from one feature table alone.
-**Consequences:** opt-in only; existing runs and defaults are unchanged;
-equalization does not remove residual class differences in relative edge
-energy (see §4.7), so even a preserved model AUC would not prove anatomical
-signal.
+**Consequences:** opt-in only; existing runs and defaults are unchanged.
+Equalization does not remove residual class differences in relative edge
+energy (see §4.7), and the five-partition replication (§4.7.2) shows that
+equalized input *lowers* rank-pooled AUC (0.776 → 0.712; paired Δ −0.064,
+95% CI [−0.128, −0.002]) and non-obstructive recall, while raising obstructive
+recall. Equalization is therefore not adopted: removing marginal-distribution
+cues also removes useful contrast information, and a preserved or changed AUC
+would not by itself prove anatomical signal.
 
 ---
 
@@ -454,6 +458,7 @@ signal.
 | 2026-12-19 | Ran E19 (binary, class-weight power 2.0, seed 42, five folds) as exploratory attempt to raise non-obstructive recall | `results/*` (ignored) | D-021 | balanced accuracy 0.693 ± 0.053 vs 0.680 (Δ +0.013, CI [−0.140, +0.187], 2/5 folds); AUC 0.864 vs 0.854 (Δ +0.010, CI [−0.103, +0.100]); `<=70%` recall 0.533 → 0.667, `>70%` 0.827 → 0.720; not adopted (single-seed, inside noise) |
 | 2026-12-20 | Added opt-in `--intensity-norm equalize` (global histogram equalization + z-score), `scripts/preprocessing_probe.py`, and patient-bootstrap CIs for partition-level repeated-CV means | `src/cadica/data/transforms.py`, `src/cadica/data/__init__.py`, `src/cadica/cli/train.py`, `tests/test_transforms.py`, `scripts/preprocessing_probe.py` (new), `scripts/repeated_cv_analysis.py`, `scripts/make_report_figures.py` | D-022 | `pytest`: 74 passed; probe shows equalization removes skew/entropy signals (p > 0.28) but not gradient/Laplacian energy (p ≤ 0.002) |
 | 2026-12-20 | Trained remaining repeated partitions split 99 and 2024 (E23, E24) and E22 equalized-input probe; updated repeated-CV analysis to five partitions | `results/*` (ignored), `data/folds/repeated/` (ignored) | D-020, D-022 | results in §4.7–§4.8; 25 fold-runs total for adopted recipe |
+| 2026-12-21 | Replicated the equalization probe on splits 7, 13, 99, 2024 (E26–E29); added paired repeated-CV comparison and brightness-overlap analysis scripts; rejected equalization | `scripts/compare_repeated.py` (new), `scripts/overlap_analysis.py` (new), `scripts/make_report_figures.py`, `results/*` (ignored) | D-022 | five-partition AUC 0.776 → 0.712 (Δ −0.064 [−0.128, −0.002]); overlap AUC 0.678 → 0.613; `pytest`: 74 passed |
 
 ### Pending changes (not implemented yet)
 
@@ -463,7 +468,7 @@ signal.
 | Pretrained backbone at 224² | from-scratch CNN may be capacity-limited | **done, negative** (D-016, §4.5) |
 | Rare-class strategy (`<20%` recall ≤ 0.30 everywhere) | the one class no configuration learned | still open; superseded in priority by binary task |
 | Perimeter of the negative result on augmentation | E8 shows scheduler interaction, not augmentation alone | needs `--scheduler none` control |
-| Acquisition-confound control (histogram matching / CLAHE / external matched cohort) | scale-invariant structure remains class-correlated (§4.7) | partly done: equalization probe and E22 (§4.7.1–§4.7.2); needs multi-partition replication and/or external matched cohort |
+| Acquisition-confound control (histogram matching / CLAHE / external matched cohort) | scale-invariant structure remains class-correlated (§4.7) | partly done: equalization probe replicated across five partitions and not adopted (§4.7.1–§4.7.2); needs external matched cohort and separate overlap reporting |
 | Repeated splits 99 and 2024 | tighten AUC split-variance estimate | **done** (E23, E24; §4.8): five partitions give AUC 0.776 ± 0.065 |
 
 ---
@@ -496,9 +501,13 @@ Add one row per condition actually run. Never overwrite a row; add a new one.
 | E19 | 2026-12-19 | binary task, class-weight power 2.0 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce^2, video_max | 0.657 ± 0.104 | 0.693 ± 0.053 | AUC 0.864; Δ bal +0.013 [−0.140, +0.187] 2/5 folds; recall `<=70%` 0.667, `>70%` 0.720; exploratory, not adopted (D-021) |
 | E20 | 2026-12-19 | binary task, scratch CNN, repeated split seed 7 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.647 ± 0.211 | 0.670 ± 0.218 | partition-level bal acc 0.696, AUC 0.776; D-020 |
 | E21 | 2026-12-19 | binary task, scratch CNN, repeated split seed 13 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.595 ± 0.166 | 0.623 ± 0.185 | partition-level bal acc 0.643, AUC 0.670; D-020 |
-| E22 | 2026-12-20 | binary task, scratch CNN, equalized input | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.637 ± 0.196 | 0.663 ± 0.183 | confound-control probe (D-022); partition OOF bal acc 0.643, AUC 0.727; paired AUC −0.113 [−0.244, +0.018], not adopted |
+| E22 | 2026-12-20 | binary task, scratch CNN, equalized input, original split | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.637 ± 0.196 | 0.663 ± 0.183 | confound-control probe (D-022); partition OOF bal acc 0.643, AUC 0.727; five-partition replication E26–E29 |
 | E23 | 2026-12-20 | binary task, scratch CNN, repeated split seed 99 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.689 ± 0.180 | 0.693 ± 0.179 | partition-level bal acc 0.696, AUC 0.804; D-020 |
 | E24 | 2026-12-20 | binary task, scratch CNN, repeated split seed 2024 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.737 ± 0.075 | 0.730 ± 0.069 | partition-level bal acc 0.732, AUC 0.784; D-020 |
+| E26 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 7 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.619 ± 0.119 | 0.637 ± 0.090 | partition OOF bal acc 0.661, AUC 0.778; D-022 |
+| E27 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 13 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.558 ± 0.186 | 0.577 ± 0.163 | partition OOF bal acc 0.589, AUC 0.657; D-022 |
+| E28 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 99 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.663 ± 0.236 | 0.680 ± 0.213 | partition OOF bal acc 0.679, AUC 0.680; D-022 |
+| E29 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 2024 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.744 ± 0.155 | 0.733 ± 0.137 | partition OOF bal acc 0.732, AUC 0.718; D-022 |
 
 Results must be produced by the aggregation script so the numbers are reproducible.
 
@@ -897,42 +906,62 @@ frame before z-scoring and repeats the per-patient feature analysis
   anatomy from acquisition sharpness/contrast.
 - The model-level probe (E22) is reported in §4.7.2.
 
-### 4.7.2 E22 — equalized-input model probe (seed 42)
+### 4.7.2 Equalized-input model probe: five partitions (E22, E26–E29)
 
 E22 (`e22_bin_eq_s42`) reruns the frozen binary recipe on the original split 42
 with `--intensity-norm equalize` (global histogram equalization before resize
-and z-score); everything else is identical to E15.
+and z-score); everything else is identical to E15. E26–E29 repeat the same
+condition on split seeds 7, 13, 99, and 2024, giving a five-partition paired
+comparison with the adopted `standardize` recipe.
 
-| Metric | E15 (z-score) | E22 (equalize) | Paired Δ (95% CI), folds won |
-|---|---:|---:|---|
-| Fold balanced accuracy | 0.680 ± 0.183 | 0.663 ± 0.183 | −0.017 [−0.117, +0.083], 1/5 |
-| Fold macro F1 | 0.652 ± 0.195 | 0.637 ± 0.196 | −0.015 [−0.138, +0.122], 1/5 |
-| Fold AUC | 0.854 ± 0.186 | 0.741 ± 0.155 | −0.113 [−0.244, +0.018], 1/5 |
-| Fold recall `<=70%` | 0.533 ± 0.380 | 0.467 ± 0.380 | — |
-| Fold recall `>70%` | 0.827 ± 0.119 | 0.860 ± 0.142 | — |
-| Partition OOF balanced accuracy | 0.661 | 0.643 | — |
-| Partition OOF rank-pooled AUC | 0.844 | 0.727 | — |
+Partition-level out-of-fold metrics:
 
-Score/feature checks (patient-level out-of-fold scores, n=42):
+| Partition | Balanced acc (z / eq) | Macro F1 (z / eq) | Rank AUC (z / eq) | Recall `<=70%` (z / eq) | Recall `>70%` (z / eq) |
+|---|---:|---:|---:|---:|---:|
+| Split 42 (E15 / E22) | 0.661 / 0.643 | 0.666 / 0.650 | 0.844 / 0.727 | 0.500 / 0.429 | 0.821 / 0.857 |
+| Split 7 | 0.696 / 0.661 | 0.689 / 0.666 | 0.776 / 0.778 | 0.643 / 0.500 | 0.750 / 0.821 |
+| Split 13 | 0.643 / 0.589 | 0.637 / 0.592 | 0.670 / 0.657 | 0.571 / 0.357 | 0.714 / 0.821 |
+| Split 99 | 0.696 / 0.679 | 0.700 / 0.687 | 0.804 / 0.680 | 0.571 / 0.500 | 0.821 / 0.857 |
+| Split 2024 | 0.732 / 0.732 | 0.744 / 0.744 | 0.784 / 0.718 | 0.571 / 0.571 | 0.893 / 0.893 |
+| **Mean ± std** | **0.686 ± 0.035 / 0.661 ± 0.052** | **0.687 ± 0.040 / 0.668 ± 0.055** | **0.776 ± 0.065 / 0.712 ± 0.047** | **0.571 ± 0.051 / 0.471 ± 0.081** | **0.800 ± 0.070 / 0.850 ± 0.030** |
 
-- E22 and E15 scores remain correlated (Spearman 0.854 on probabilities, 0.779
-  on within-fold percentile ranks; predictions agree for 38/42 patients), so
-  the model is not learning an unrelated solution.
-- E22 scores no longer track standardized skewness (Spearman +0.070 vs +0.449
-  for E15) or raw mean intensity (+0.125 vs −0.428), and their correlation
-  with relative edge energy is only partly reduced (−0.262 vs −0.328 for
-  standardized gradient energy; −0.283 vs −0.394 for Laplacian).
-- Equalized-input discrimination is still above chance (rank AUC 0.727) but
-  lower than E15 on 4/5 folds; the paired AUC difference CI just includes zero.
+Paired `equalize − standardize` deltas (2,000 patient-bootstrap replicates
+within each partition, then averaged across the five partitions):
 
-Interpretation: removing marginal-distribution shape weakens, but does not
-eliminate, the model's class signal, and residual correlation with local edge
-energy remains. The direction is consistent with part of the baseline ranking
-using the acquisition-related marginal shape, but the probe is single-partition
-(same 42 patients, same split) and the paired interval includes no difference,
-so equalization is **not adopted**; replication across partitions would be
-needed before any claim. Model-level AUC should be read alongside the
-feature-level probe above and the brightness-overlap warning in §4.7.
+| Metric | Partition-level Δ (95% CI), partitions won | Fold-level Δ (95% CI), folds won |
+|---|---:|---:|
+| Balanced accuracy | −0.025 [−0.086, +0.031], 0/5 | −0.021 [−0.062, +0.018], 6/25 |
+| Macro F1 | −0.020 [−0.084, +0.038], 0/5 | −0.020 [−0.064, +0.024], 6/25 |
+| Rank-pooled AUC | **−0.064 [−0.128, −0.002]**, 1/5 | **−0.071 [−0.138, −0.011]**, 7/25 |
+| Recall `<=70%` | −0.100 [−0.210, +0.002], 0/5 | −0.093 [−0.187, −0.000], 2/25 |
+| Recall `>70%` | **+0.050 [+0.006, +0.096]**, 4/5 | **+0.051 [+0.008, +0.092]**, 9/25 |
+
+Score/feature checks (patient-level out-of-fold rank scores, averaged across
+the five partitions):
+
+- Equalized scores no longer track the equalized marginal statistics:
+  Spearman +0.05 with equalized raw mean intensity (baseline vs raw mean:
+  −0.53) and −0.03 with equalized skewness (baseline vs standardized skewness:
+  +0.40).
+- They still correlate with the original-image statistics (base raw mean
+  −0.43, base skewness +0.32) and with equalized relative edge energy (−0.20;
+  baseline vs standardized edge energy −0.36), so equalization removes the
+  marginal cue from the input but not all class-correlated structure.
+- In the brightness-overlap stratum (22 patients: 14 `<=70%`, 8 `>70%`), AUC
+  falls from 0.678 ± 0.060 to 0.613 ± 0.081, approximately the same magnitude as
+  the all-patient drop (0.776 → 0.712). Equalization therefore does not
+  selectively remove the overlap-specific gap; it lowers ranking broadly.
+- Equalized-input discrimination remains above chance (OOF AUC 0.712), so the
+  model is not relying only on the removed marginal distribution.
+
+Interpretation: across five paired partitions, equalization significantly
+lowers rank-pooled AUC and shifts recall toward the obstructive class, with
+balanced accuracy inside noise. The direction is consistent with the baseline
+using marginal-distribution/acquisition cues, but the equalized model also
+loses useful contrast information, and the overlap-stratum drop is not
+selective. Equalization is **not adopted**; `standardize` remains the default.
+A preserved or improved AUC under equalization would have been necessary (but
+still not sufficient) evidence for anatomical signal.
 
 ---
 
@@ -1024,7 +1053,8 @@ repeated partitions would be required before any claim.
 Status as of 2026-12-21: §4.5–§4.9 done; binary task adopted, repeated-split
 variance estimated from five partitions, brightness confound quantified,
 operating points reported, E19 class-weight test run, and the histogram
-equalization probe completed at feature level and as E22 (§4.7.1–§4.7.2).
+equalization probe completed at feature level and replicated across five
+partitions (§4.7.1–§4.7.2).
 
 1. ~~**Smoke test (fold 1, 1 seed).**~~ done — see §3.
 2. ~~**E1 vs E2, all folds, fixed budget** (D-008).~~ done (§4.1): augmentation does not
@@ -1052,11 +1082,12 @@ equalization probe completed at feature level and as E22 (§4.7.1–§4.7.2).
     0.776 ± 0.065.
 11. ~~**Close the brightness question quantitatively.**~~ done (§4.7): scale-invariant
     statistics remain class-correlated; overlap-subset AUC is lower (warning, n=22).
-12. ~~**Pre-specify an acquisition-confound control.**~~ partly done (§4.7.1–§4.7.2):
+12. ~~**Pre-specify an acquisition-confound control.**~~ done (§4.7.1–§4.7.2):
     global histogram equalization removes marginal-shape signals but not relative edge
-    energy, and the equalized-input model run (E22) is a single-partition probe.
-    Remaining: replicate E22 across partitions or evaluate on intensity-matched external
-    data, and report the overlap stratum separately. Highest value remaining direction.
+    energy; five-partition replication (E22, E26–E29) shows equalized input lowers
+    rank-pooled AUC (0.776 → 0.712, paired CI [−0.128, −0.002]) and non-obstructive recall,
+    so it is not adopted. Remaining: intensity-matched external validation and reporting
+    the overlap stratum separately. Highest value remaining direction.
 
 Cost note: 5 folds × 2 conditions × 60 epochs is 10 runs at roughly 6 min/fold, about
 1 hour per seed pair on the RTX 4050.

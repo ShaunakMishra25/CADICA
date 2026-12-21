@@ -86,7 +86,7 @@ def plot_repeated_cv() -> None:
     ax.axhline(0.5, color="gray", linestyle="--", linewidth=1, label="chance")
     ax.set_xticks(range(len(partitions)))
     ax.set_xticklabels(partitions)
-    ax.set_ylabel("Balanced accuracy (patient level)")
+    ax.set_ylabel("Fold-level balanced accuracy")
     ax.set_title("Repeated patient-level CV: binary scratch CNN (seed 42)")
     ax.set_ylim(0.25, 1.0)
     ax.grid(axis="y", alpha=0.25)

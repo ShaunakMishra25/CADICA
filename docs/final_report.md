@@ -45,11 +45,11 @@ The main findings, in order of evidential strength:
    remain strongly class-correlated. Inside the narrow intensity-overlap
    region (22 patients, 8 positive), model AUC falls from 0.84 to 0.73 (seed
    42) and 0.66 (seed 137). This is the single biggest threat to any clinical
-   interpretation of the ~0.85 AUC. A histogram-equalization probe removes
-   marginal-distribution signals (skewness relevance drops from AUC 0.811 to
-   0.395) but not relative edge-energy class differences; the single-partition
-   equalized-input run (E22) has lower AUC (0.741 vs 0.854) without a
-   significant paired difference
+   interpretation of the ~0.85 AUC. A five-partition histogram-equalization
+   probe removes marginal-distribution signals (skewness relevance drops from
+   AUC 0.811 to 0.395) but not relative edge-energy class differences; it
+   lowers rank-pooled AUC from 0.776 to 0.712 (paired Δ −0.064, 95% CI
+   [−0.128, −0.002]) and does not selectively remove the overlap gap
    ([§4.6](#46-histogram-equalization-as-a-confound-control-probe)).
 4. **Repeated partition cross-validation confirms the binary result.**
    Across five patient-level partitions (25 fold-runs), partition-level
@@ -314,18 +314,28 @@ Equalization removes the marginal-shape signals (skewness/entropy become
 class-uninformative; raw mean/std lose significance), but relative edge energy
 remains strongly class-correlated (inverted AUC ≈ 0.80, p ≤ 0.002).
 
-**Model-level probe (E22).** Rerunning the frozen binary recipe on the
-original split 42 with `--intensity-norm equalize` gives fold balanced accuracy
-0.663 ± 0.183 (vs 0.680 ± 0.183 for E15; paired Δ −0.017, 95% CI [−0.117,
-+0.083], 1/5 folds), macro F1 0.637 ± 0.196, and fold AUC 0.741 ± 0.155 (paired
-Δ −0.113, CI [−0.244, +0.018], 1/5 folds). Partition-level out-of-fold balanced
-accuracy is 0.643 and rank-pooled AUC 0.727 (E15: 0.844). E22 scores no longer
-track skewness (Spearman +0.07 vs +0.45) or raw mean intensity (+0.13 vs
-−0.43), yet correlate moderately with equalized edge energy (−0.26) and remain
-correlated with E15 (probability rho 0.85). Removing the marginal shortcut
-weakens but does not eliminate classification; the probe is single-partition
-with an interval spanning no difference, so equalization is **not adopted** and
-does not by itself establish anatomical signal.
+**Model-level probe (E22, E26–E29).** Five paired patient-level partitions
+rerun the frozen binary recipe with `--intensity-norm equalize`:
+
+| Metric (partition OOF) | z-score | equalize | Paired Δ (95% CI), partitions won |
+|---|---:|---:|---:|
+| Balanced accuracy | 0.686 ± 0.035 | 0.661 ± 0.052 | −0.025 [−0.086, +0.031], 0/5 |
+| Macro F1 | 0.687 ± 0.040 | 0.668 ± 0.055 | −0.020 [−0.084, +0.038], 0/5 |
+| Rank-pooled AUC | 0.776 ± 0.065 | 0.712 ± 0.047 | **−0.064 [−0.128, −0.002]**, 1/5 |
+| Recall `<=70%` | 0.571 ± 0.051 | 0.471 ± 0.081 | −0.100 [−0.210, +0.002], 0/5 |
+| Recall `>70%` | 0.800 ± 0.070 | 0.850 ± 0.030 | **+0.050 [+0.006, +0.096]**, 4/5 |
+
+The fold-level paired AUC difference is −0.071 [−0.138, −0.011] (7/25 folds).
+Equalized scores no longer track the equalized marginal statistics (Spearman
++0.05 with equalized raw mean vs −0.53 for baseline; −0.03 with equalized
+skewness vs +0.40), but they still correlate with original-image statistics and
+with equalized relative edge energy (−0.20). In the 22-patient
+brightness-overlap stratum, AUC falls from 0.678 ± 0.060 to 0.613 ± 0.081 —
+approximately the same magnitude as the all-patient drop — so equalization does
+not selectively remove the overlap gap; it lowers ranking broadly. Equalized
+input remains above chance, but it is significantly worse on AUC and shifts
+recall toward the obstructive class. Equalization is **not adopted** and does
+not by itself establish anatomical signal.
 
 ---
 
@@ -344,8 +354,9 @@ does not by itself establish anatomical signal.
 - The exploratory class-weight change (E19) traded obstructive for
   non-obstructive recall with no confirmed balanced-accuracy or AUC gain.
 - Histogram equalization removes class-correlated marginal-shape image
-  statistics, but equalized-input performance is lower (single-partition E22)
-  and residual edge-energy correlation remains; neither result resolves the
+  statistics, but across five paired partitions it lowers rank-pooled AUC
+  (0.776 → 0.712) and does not selectively remove the brightness-overlap gap;
+  residual edge-energy correlation remains. Neither result resolves the
   acquisition confound.
 - The pipeline is leak-free at the patient level, deterministic, tested
   (pytest), and documented with full provenance.
@@ -369,8 +380,9 @@ does not by itself establish anatomical signal.
    validation fold has 8–9 patients.
 2. **Confound:** brightness and scale-invariant structure differences are
    class-correlated; overlap-subset performance is lower (estimated from only
-   22 patients), and histogram equalization removes the marginal-distribution
-   component but not local edge energy.
+   22 patients). Histogram equalization removes the marginal-distribution
+   component but lowers AUC overall and does not selectively remove the
+   overlap gap.
 3. **Protocol:** cross-validation validation folds double as model-selection
    folds; early-stopped / best-epoch numbers are selection-biased and reported
    only as secondary.
@@ -451,6 +463,8 @@ All results are regenerated into `results/` (git-ignored); figures are in
   scale-invariant image statistics versus the model AUC and overlap-subset AUC.
 - `docs/figures/preprocessing_probe.png` — class AUC of image statistics
   before and after histogram equalization.
+- `docs/figures/equalize_repeated_cv.png` — paired partition-level balanced
+  accuracy and rank AUC for z-score vs equalized input.
 
 ---
 
@@ -468,6 +482,8 @@ weighting traded recall between classes without a confirmed gain). The main
 scientific caution is the acquisition confound: absolute brightness is removed
 by standardization, but class-correlated scale-invariant structure persists
 and overlap-subset discrimination is lower. Histogram equalization removes the
-marginal-distribution component but not local edge-energy differences. Future
-work should validate on an external, intensity-matched cohort before claiming
-anatomical generalisation.
+marginal-distribution component but not local edge-energy differences; a
+five-partition replication shows it lowers AUC (0.776 → 0.712) rather than
+improving generalisation, so it is not adopted. Future work should validate on
+an external, intensity-matched cohort before claiming anatomical
+generalisation.

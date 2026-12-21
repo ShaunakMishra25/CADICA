@@ -116,5 +116,12 @@ analysis (`results/preprocessing_probe.json`, 2,000 permutations, 3,042 frames /
   (inverted AUC ≈ 0.80, p ≤ 0.002). This is a stronger control than affine
   standardization but still does not isolate vessel anatomy from acquisition
   sharpness/contrast.
-- The corresponding equalized-input model run is reported in
-  [`final_report.md`](final_report.md) §4.6 and `experiments.md` §4.7.
+- **Model-level replication (five partitions):** equalized input lowers
+  rank-pooled AUC from 0.776 ± 0.065 to 0.712 ± 0.047 (paired Δ −0.064, 95% CI
+  [−0.128, −0.002]), lowers `<=70%` recall from 0.571 to 0.471, and raises
+  `>70%` recall from 0.800 to 0.850. In the 22-patient brightness-overlap
+  subset, AUC falls from 0.678 ± 0.060 to 0.613 ± 0.081, about the same
+  magnitude as the all-patient drop, so equalization does not selectively
+  remove the overlap gap. Equalization is not adopted.
+- The corresponding equalized-input model runs are reported in
+  [`final_report.md`](final_report.md) §4.6 and `experiments.md` §4.7.2.
