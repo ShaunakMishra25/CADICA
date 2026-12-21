@@ -41,7 +41,7 @@ Most things tried here pass (1) and (2) and fail (3) and (4). One thing has pass
 | **Balanced accuracy (5 repeated splits, seed 137)** | **0.700 ± 0.034** (matched weighted-CE baseline) |
 | **AUC for `>70%` (5 repeated splits, seed 42)** | **0.776 ± 0.065** (range 0.670–0.844; same-patient bootstrap 95% CI [0.617, 0.908]) |
 | **Equalized-input probe (5 splits)** | AUC **0.712 ± 0.047**, balanced accuracy **0.661 ± 0.052** (not adopted) |
-| **Sampler-only probe (5 splits × 2 seeds)** | balanced accuracy **0.743 ± 0.031 vs 0.693 ± 0.034** (Δ +0.050 [−0.000, +0.107], 9/10 partition-seed pairs; fold-level +0.055 [+0.025, +0.087]); recall `<=70%` +0.121 [+0.027, +0.232] (9/10); rank AUC +0.039 [+0.006, +0.075]; operating-point shift; **not yet adopted** (pre-specified confirmation next) |
+| **Sampler-only probe (5 splits × 2 seeds)** | selection: balanced accuracy **0.743 ± 0.031 vs 0.693 ± 0.034** (Δ +0.050 [−0.000, +0.107], 9/10 partition-seed pairs; recall `<=70%` +0.121 [+0.027, +0.232]); pre-registered fresh confirmation **rejected it**: balanced accuracy **−0.021 [−0.082, +0.048]** (4/6 pairs; 9/30 folds), recall `>70%` **−0.113 [−0.179, −0.056]** (0/6; 1/30); weighted CE remains |
 | **Macro F1 (same split)** | 0.652 (s42) / 0.683 (s137) |
 
 Headline comparison, paired by fold and seed (n = 10):
@@ -217,16 +217,45 @@ equivalent sampler mechanism improve the non-obstructive under-call? (D-017 unte
   +0.036 [−0.065, +0.146], `<=70%` recall +0.143 [0.000, +0.357], rank AUC −0.013
   [−0.126, +0.089]. E25's single-partition gain was the same size as seed noise.
 
-**Not yet adopted.** The sampler is the strongest candidate found on the binary task: it
-is a consistent **operating-point shift** toward the under-called non-obstructive class
-(balanced accuracy and `<=70%` recall improve on 9/10 pairs; rank AUC improves modestly,
-partition-level CI excluding zero; no confirmed obstructive-recall cost), and it is not
-seed-specific. But the project's evidence bar for the primary metric is not met at
-partition level: the balanced-accuracy CI has a lower bound of 0.000 and only 23/50
-fold-runs favour the sampler. Weighted CE remains the adopted recipe; the next step is a
-pre-specified confirmatory evaluation on fresh training seeds/partition seeds. D-017's
-expected-gradient equivalence still holds, but finite-sample/batch-normalised training
-is not equivalent: the sampler's draw-to-draw class ratio shifts the stored decision.
+**Selection result (10 pairs).** The sampler was the strongest candidate found on the
+binary task: it produced a consistent **operating-point shift** toward the under-called
+non-obstructive class (balanced accuracy and `<=70%` recall improved on 9/10 pairs; rank
+AUC improved modestly, partition-level CI excluding zero; no confirmed obstructive-recall
+cost), and it was not seed-specific. But the project's evidence bar for the primary metric
+was not met at partition level: the balanced-accuracy CI had a lower bound of 0.000 and
+only 23/50 fold-runs favoured the sampler. D-017's expected-gradient equivalence still
+holds, but finite-sample/batch-normalised training is not equivalent: the sampler's
+draw-to-draw class ratio shifts the stored decision. A pre-registered fresh evaluation was
+therefore required before changing the default; that evaluation is reported next and
+**rejected the sampler**.
+
+### 2026-12-21 — Confirmatory sampler evaluation: candidate rejected (E43–E54)
+
+The pre-registered test ran on three fresh patient-level partitions (314, 159, 2718) × two
+fresh training seeds (2025, 2026), both conditions under the frozen protocol.
+
+| Fresh pair | Weighted CE bal. acc | Sampler bal. acc | Δ bal. acc | Weighted recall `>70%` | Sampler recall `>70%` |
+|---|---:|---:|---:|---:|---:|
+| 314 / 2025 | 0.732 | 0.768 | +0.036 | 0.821 | 0.750 |
+| 314 / 2026 | 0.661 | 0.714 | +0.054 | 0.893 | 0.786 |
+| 159 / 2025 | 0.696 | 0.768 | +0.071 | 0.750 | 0.750 |
+| 159 / 2026 | 0.696 | 0.714 | +0.018 | 0.750 | 0.714 |
+| 2718 / 2025 | 0.821 | 0.589 | −0.232 | 0.857 | 0.536 |
+| 2718 / 2026 | 0.732 | 0.661 | −0.071 | 0.821 | 0.679 |
+| **Mean ± std** | **0.723 ± 0.055** | **0.702 ± 0.068** | **−0.021** | **0.816 ± 0.057** | **0.702 ± 0.089** |
+
+Fresh paired deltas (same-patient bootstrap): balanced accuracy −0.021 [−0.082, +0.048],
+4/6 pairs but only 9/30 fold-runs; recall `>70%` −0.113 [−0.179, −0.056], 0/6 pairs and
+1/30 fold-runs. **All three pre-registered criteria failed** — the primary CI lower bound
+is not above zero, fold-run wins are far below 16/30, and the obstructive-recall CI lies
+entirely below zero. Partition 2718 drives most of the balanced-accuracy loss (−0.232 at
+seed 2025), but excluding it post hoc still leaves obstructive recall lower by −0.054, so
+the safety failure is not one partition; the exclusion is not used for the decision.
+
+Pooling the original 10 and fresh 6 pairs (16 partition-seed pairs) attenuates balanced
+accuracy to +0.023 [−0.023, +0.072] (13/16) and makes the obstructive-recall cost explicit
+(−0.056 [−0.094, −0.024], 2/16). The original 10 pairs are selection evidence; the fresh 6
+are the confirmation test. **Weighted CE remains the default recipe.**
 
 ### 2026-12-21 — Pre-specified confirmatory sampler evaluation registered (E43–E54)
 
@@ -301,8 +330,10 @@ folds keep that out of the validation score, so it would look better than it gen
 seeds (E25, E30–E42): pooled 10 pairs balanced accuracy +0.050 [−0.000, +0.107] (9/10;
 fold-level +0.055 [+0.025, +0.087]), recall `<=70%` +0.121 [+0.027, +0.232] (9/10),
 rank AUC +0.039 [+0.006, +0.075]. An operating-point shift and the strongest candidate,
-but partition-level balanced-accuracy CI includes zero and only 23/50 fold-runs favour
-it; not yet adopted (weighted CE remains), confirmatory evaluation on fresh seeds next.
+but the partition-level balanced-accuracy CI included zero and only 23/50 fold-runs
+favoured it. The pre-registered fresh confirmation (E43–E54) **rejected the sampler**:
+balanced accuracy −0.021 [−0.082, +0.048] (4/6 pairs; 9/30 folds) and recall `>70%`
+−0.113 [−0.179, −0.056] (0/6; 1/30). Weighted CE remains the default.
 
 ### 2026-12-13 — Binary task confirmed on a second seed; adopted as the default
 
@@ -406,7 +437,7 @@ macro F1 0.411 ± 0.187 at seed 42.
 | Approach | Result | Evidence |
 |---|---|---|
 | Data augmentation | No gain | E2, single seed, inside noise |
-| Oversampling / balanced sampler | 3-class: raises rare-class recall, lowers macro F1. Binary across 5 partitions × 2 seeds: consistent operating-point shift toward `<=70%` (balanced accuracy +0.050 [−0.000, +0.107], recall `<=70%` +0.121 [+0.027, +0.232], rank AUC +0.039 [+0.006, +0.075]); **not yet adopted** (partition-level balanced-accuracy CI includes zero) | E1 vs E9; E25, E30–E42; NO data added |
+| Oversampling / balanced sampler | 3-class: raises rare-class recall, lowers macro F1. Binary: a 10-pair candidate (balanced accuracy +0.050, 9/10; recall `<=70%` +0.121) **failed pre-registered fresh confirmation** (balanced accuracy −0.021 [−0.082, +0.048], 4/6 pairs, 9/30 folds; recall `>70%` −0.113 [−0.179, −0.056], 0/6; 1/30); pooled 16 pairs balanced accuracy +0.023 [−0.023, +0.072], recall `>70%` −0.056 [−0.094, −0.024]; rejected | E1 vs E9; E25, E30–E54; NO data added |
 | Focal loss | Worse | E10 |
 | Augmentation + standardization | Degenerate | E8, train loss stalled at ~0.85 |
 | Pretrained ResNet-18 | No gain on binary; **worse** on 3-class | E16/E17, 0/5 folds |
@@ -424,7 +455,8 @@ macro F1 0.411 ± 0.187 at seed 42.
   recall 0.50–0.64 (`<=70%`) vs 0.71–0.89 (`>70%`) across the five repeated partitions.
   Clinically the safer direction, but the main remaining error mode. Conversely, only
   ~3 negative patients sit in each validation fold, so recall on that side is noisy.
-  (The sampler variant shifts recall to ~0.71 `<=70%` but is not yet adopted.)
+  (The sampler variant shifted recall to ~0.71 `<=70%` in selection but failed its
+  pre-registered confirmation with obstructive recall −0.113, so weighted CE remains.)
 - **A brightness/contrast confound remains partly visible after standardization.** Per-image
   z-scoring removes absolute brightness exactly, but scale-invariant structure (relative edge
   energy, skewness) remains class-correlated (permutation p ≤ 0.005), and model AUC drops in
@@ -450,16 +482,14 @@ macro F1 0.411 ± 0.187 at seed 42.
    paired partitions show lower rank AUC (0.712 vs 0.776; fold-level Δ −0.071
    [−0.137, −0.011], partition-level same-patient bootstrap −0.064 [−0.154, +0.014]) and
    no selective removal of the overlap gap. Equalization is not adopted.
-4. **Sampler-only binary recipe** — across five partitions at both seeds the sampler is
-   the strongest candidate (pooled 10 partition-seed pairs: balanced accuracy +0.050
-   [−0.000, +0.107], 9/10; fold-level +0.055 [+0.025, +0.087], 23/50; rank AUC +0.039
-   [+0.006, +0.075]; recall `<=70%` +0.121 [+0.027, +0.232]; recall `>70%` −0.021
-   [−0.053, +0.004]). Because the partition-level balanced-accuracy CI includes zero,
-   it is **not yet adopted**. A pre-specified confirmatory evaluation on fresh
-   partitions (seeds 314, 159, 2718) and fresh training seeds (2025, 2026) is
-   registered in `docs/experiments.md` §4.10 before training (E43–E54, 6 fresh
-   partition-seed pairs; decision rule fixed: fresh primary CI > 0, ≥4/6 pairs and
-   ≥16/30 fold-runs won, no obstructive-recall CI entirely < 0).
+4. ~~**Sampler-only binary recipe**~~ resolved and rejected: the 10-pair selection
+   result (balanced accuracy +0.050 [−0.000, +0.107], 9/10; recall `<=70%` +0.121
+   [+0.027, +0.232]) failed the pre-registered fresh confirmation on partitions
+   314/159/2718 × seeds 2025/2026 (E43–E54): balanced accuracy −0.021 [−0.082,
+   +0.048] (4/6; 9/30 folds) and recall `>70%` −0.113 [−0.179, −0.056] (0/6; 1/30).
+   All three adoption criteria failed; weighted CE remains the default. Pooled 16
+   pairs: balanced accuracy +0.023 [−0.023, +0.072], recall `>70%` −0.056 [−0.094,
+   −0.024].
 
 ---
 

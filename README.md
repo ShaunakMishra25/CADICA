@@ -8,7 +8,8 @@ benchmark built with PyTorch.
 > training/evaluation CLI, experiment log, validated binary formulation, repeated-split CV
 > (5 partitions: balanced accuracy 0.686 ± 0.035, AUC 0.776 ± 0.065), operating-point
 > analysis, brightness-confound analysis, histogram-equalization probe, binary sampler-only
-> repeated-CV probe, and a final report are implemented and tested (79 tests). See
+> repeated-CV probe with a pre-registered fresh confirmation (sampler rejected; weighted CE
+> remains the default), and a final report are implemented and tested (79 tests). See
 > [`docs/final_report.md`](docs/final_report.md) for the consolidated report.
 
 > **Looking for the results?** [`docs/progress.md`](docs/progress.md) is the reviewer-facing

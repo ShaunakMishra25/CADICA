@@ -47,6 +47,15 @@ SAMPLER_TAGS = [
     ("s137 split 2024", "r2024_bin_s137", "r2024_bin_sampler_s137"),
 ]
 
+CONFIRMATORY_SAMPLER_TAGS = [
+    ("314 / s2025", "r314_bin_s2025", "r314_bin_sampler_s2025"),
+    ("314 / s2026", "r314_bin_s2026", "r314_bin_sampler_s2026"),
+    ("159 / s2025", "r159_bin_s2025", "r159_bin_sampler_s2025"),
+    ("159 / s2026", "r159_bin_s2026", "r159_bin_sampler_s2026"),
+    ("2718 / s2025", "r2718_bin_s2025", "r2718_bin_sampler_s2025"),
+    ("2718 / s2026", "r2718_bin_s2026", "r2718_bin_sampler_s2026"),
+]
+
 
 def load_predictions(run_tag: str) -> list[pd.DataFrame]:
     tables = []
@@ -257,6 +266,85 @@ def plot_sampler_repeated_cv() -> None:
     plt.close(fig)
 
 
+def plot_confirmatory_sampler_cv() -> None:
+    def pair_metrics(tag: str) -> tuple[float, float] | None:
+        tables = load_predictions(tag)
+        if not tables:
+            return None
+        combined = pd.concat(tables, ignore_index=True)
+        y = combined["actual"].astype(int).to_numpy()
+        pred = combined["predicted"].astype(int).to_numpy()
+        positive = y == 1
+        return (
+            float(balanced_accuracy_score(y, pred)),
+            float((pred[positive] == 1).mean()),
+        )
+
+    rows = []
+    for label, base_tag, sampler_tag in CONFIRMATORY_SAMPLER_TAGS:
+        base = pair_metrics(base_tag)
+        sampler = pair_metrics(sampler_tag)
+        if base is None or sampler is None:
+            continue
+        rows.append((label, base, sampler))
+    if not rows:
+        return
+
+    positions = np.arange(len(rows))
+    fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.8))
+    for ax, index, title in (
+        (axes[0], 0, "Balanced accuracy (OOF)"),
+        (axes[1], 1, "Recall `>70%` (OOF)"),
+    ):
+        base_values = [row[1][index] for row in rows]
+        sampler_values = [row[2][index] for row in rows]
+        for pos, base_value, sampler_value in zip(
+            positions, base_values, sampler_values, strict=True
+        ):
+            ax.plot(
+                [pos, pos],
+                [base_value, sampler_value],
+                color="gray",
+                alpha=0.5,
+            )
+        ax.scatter(
+            positions,
+            base_values,
+            color="#2b6cb0",
+            label="weighted CE (adopted)",
+            zorder=3,
+        )
+        ax.scatter(
+            positions,
+            sampler_values,
+            color="#dd6b20",
+            label="CE + balanced sampler (rejected)",
+            zorder=3,
+        )
+        ax.set_xticks(positions)
+        ax.set_xticklabels(
+            [row[0] for row in rows], rotation=35, ha="right", fontsize=8
+        )
+        ax.set_ylim(0.45, 0.95)
+        ax.set_title(title)
+        ax.grid(axis="y", alpha=0.25)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=2,
+        frameon=False,
+        fontsize=9,
+    )
+    fig.suptitle(
+        "Pre-registered confirmatory sampler test (fresh partitions and seeds)"
+    )
+    fig.tight_layout(rect=(0, 0.10, 1, 1))
+    fig.savefig(FIG_DIR / "confirmatory_sampler_cv.png", dpi=180)
+    plt.close(fig)
+
+
 def plot_binary_confusion() -> None:
     fig, axes = plt.subplots(1, 2, figsize=(8, 3.4))
     for ax, (title, tag) in zip(
@@ -453,6 +541,7 @@ def main() -> None:
     plot_preprocessing_probe()
     plot_equalize_repeated_cv()
     plot_sampler_repeated_cv()
+    plot_confirmatory_sampler_cv()
     print(f"Wrote figures to {FIG_DIR}")
     for p in sorted(FIG_DIR.glob("*.png")):
         print(" ", p.name)

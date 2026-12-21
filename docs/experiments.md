@@ -301,7 +301,7 @@ this cohort.**
 
 ### D-017 — Oversampling and class-weighted loss are the same mechanism; keep weighting
 
-**Status:** analysis accepted (2026-12-13); binary + sampler corner tested 2026-12-21 (E25, E30–E38)
+**Status:** analysis accepted (2026-12-13); binary + sampler corner tested 2026-12-21 (E25, E30–E54); confirmatory fresh evaluation rejected the sampler
 **Context:** Question raised whether oversampling the minority class during training until it
 matches the majority would improve results, i.e. whether the current weighted-CE recipe is
 leaving performance on the table.
@@ -337,8 +337,15 @@ with no confirmed cost in obstructive recall. The analytic expected-gradient equ
 still holds, but finite-sample/batch-normalised training is not equivalent: the sampler's
 draw-to-draw class ratio produces a genuine operating-point shift. The evidence rule is
 not met on the primary metric at partition level (balanced-accuracy CI lower bound 0.000;
-23/50 fold-runs), so the sampler is **not yet adopted** and weighted CE remains the
-default pending a pre-specified confirmatory evaluation on fresh seeds/partitions.
+23/50 fold-runs), so the sampler was not adopted at that stage and weighted CE remained
+the default pending the pre-specified confirmatory evaluation reported below.
+
+**Confirmatory update 2026-12-21 (E43–E54; §4.11):** the pre-registered fresh evaluation
+did not confirm the candidate. On 3 fresh partitions × 2 fresh training seeds the paired
+partition-level balanced-accuracy difference was −0.021 [−0.082, +0.048] (4/6 pairs;
+9/30 fold-runs) and recall `>70%` fell by −0.113 [−0.179, −0.056] (0/6 pairs; 1/30
+fold-runs). All three adoption criteria in §4.10 failed. Weighted CE remains the default,
+and the sampler is no longer an open candidate.
 
 ### D-018 — Cache deterministic transformed frames in RAM
 
@@ -480,6 +487,7 @@ anatomical signal.
 | 2026-12-21 | Fixed shared-patient bootstrap in `scripts/compare_repeated.py` and `scripts/repeated_cv_analysis.py`: one patient resample per replicate is scored in every partition/condition (aligned by `patient_id`); added `tests/test_bootstrap_scripts.py` | `scripts/compare_repeated.py`, `scripts/repeated_cv_analysis.py`, `tests/test_bootstrap_scripts.py` (new), `README.md`, `scripts/README.md` | — | `pytest`: 79 passed; widens partition-level CIs (equalization AUC −0.064 [−0.154, +0.014]; sampler seed-42 balanced acc +0.057 [−0.004, +0.128]) |
 | 2026-12-21 | Completed seed-137 sampler replication (E35–E38) and matched seed-137 weighted-CE baselines (E39–E42); ran paired five-partition comparisons at both seeds and pooled 10 partition-seed pairs | `results/*` (ignored), `docs/experiments.md`, `docs/final_report.md`, `docs/progress.md` | D-017 | pooled sampler vs weighted CE: balanced acc +0.050 [−0.000, +0.107] (9/10; fold-level +0.055 [+0.025, +0.087], 23/50), rank AUC +0.039 [+0.006, +0.075] (6/10), recall `<=70%` +0.121 [+0.027, +0.232] (9/10); sampler not yet adopted |
 | 2026-12-21 | Registered §4.10 pre-specified confirmatory sampler evaluation before training: fresh partition seeds 314, 159, 2718 × fresh training seeds 2025, 2026; both conditions; primary fresh-only paired partition balanced-accuracy CI > 0, ≥4/6 pairs and ≥16/30 fold-runs won, no obstructive-recall CI entirely < 0 | `docs/experiments.md` | D-017 | pre-registration committed before generating splits or training |
+| 2026-12-21 | Completed the pre-registered confirmatory sampler evaluation (E43–E54) and analysed fresh 6 pairs plus pooled 16 pairs | `results/*` (ignored), `docs/experiments.md` | D-017 | fresh balanced acc −0.021 [−0.082, +0.048] (4/6; fold 9/30), recall `>70%` −0.113 [−0.179, −0.056] (0/6; fold 1/30) → all adoption criteria failed; pooled 16 balanced acc +0.023 [−0.023, +0.072], recall `>70%` −0.056 [−0.094, −0.024]; sampler rejected, weighted CE remains |
 
 ### Pending changes (not implemented yet)
 
@@ -491,7 +499,7 @@ anatomical signal.
 | Perimeter of the negative result on augmentation | E8 shows scheduler interaction, not augmentation alone | needs `--scheduler none` control |
 | Acquisition-confound control (histogram matching / CLAHE / external matched cohort) | scale-invariant structure remains class-correlated (§4.7) | partly done: equalization probe replicated across five partitions and not adopted (§4.7.1–§4.7.2); needs external matched cohort and separate overlap reporting |
 | Repeated splits 99 and 2024 | tighten AUC split-variance estimate | **done** (E23, E24; §4.8): five partitions give AUC 0.776 ± 0.065 |
-| Binary + sampler balanced | close the D-017 oversampling-vs-weighting corner | **done at two seeds × five partitions (E25, E30–E42)**: pooled paired Δ balanced acc +0.050 [−0.000, +0.107] (9/10; fold-level +0.055 [+0.025, +0.087], 23/50), rank AUC +0.039 [+0.006, +0.075] (6/10), recall `<=70%` +0.121 [+0.027, +0.232] (9/10), `>70%` −0.021 [−0.053, +0.004]; operating-point shift, not yet adopted (partition-level balanced acc CI includes 0); **in progress: pre-specified fresh-seed/fresh-partition confirmation (§4.10, E43–E54)** |
+| Binary + sampler balanced | close the D-017 oversampling-vs-weighting corner | **done, then rejected by pre-registered confirmation (E25, E30–E54; §4.9, §4.11)**: original 10 pairs balanced acc +0.050 [−0.000, +0.107] (9/10; fold +0.055 [+0.025, +0.087], 23/50), rank AUC +0.039 [+0.006, +0.075], recall `<=70%` +0.121 [+0.027, +0.232], `>70%` −0.021 [−0.053, +0.004]; fresh 6 pairs balanced acc **−0.021 [−0.082, +0.048]** (4/6; 9/30 folds) and recall `>70%` **−0.113 [−0.179, −0.056]** (0/6; 1/30) → all adoption criteria failed; pooled 16 pairs balanced acc +0.023 [−0.023, +0.072], recall `>70%` −0.056 [−0.094, −0.024]; weighted CE remains |
 
 ---
 
@@ -526,12 +534,12 @@ Add one row per condition actually run. Never overwrite a row; add a new one.
 | E22 | 2026-12-20 | binary task, scratch CNN, equalized input, original split | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.637 ± 0.196 | 0.663 ± 0.183 | confound-control probe (D-022); partition OOF bal acc 0.643, AUC 0.727; five-partition replication E26–E29 |
 | E23 | 2026-12-20 | binary task, scratch CNN, repeated split seed 99 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.689 ± 0.180 | 0.693 ± 0.179 | partition-level bal acc 0.696, AUC 0.804; D-020 |
 | E24 | 2026-12-20 | binary task, scratch CNN, repeated split seed 2024 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.737 ± 0.075 | 0.730 ± 0.069 | partition-level bal acc 0.732, AUC 0.784; D-020 |
-| E25 | 2026-12-21 | binary task, sampler-only imbalance handling | 5 | 1 (s42) | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.730 ± 0.100 | 0.760 ± 0.117 | AUC 0.856 ± 0.162; OOF bal acc 0.750 vs 0.661, OOF AUC 0.844 vs 0.844; paired bal +0.080 [−0.080, +0.233], 3/5; single-partition gain did not replicate on split 42 at seed 137, but E25 is part of the five-partition, two-seed sampler test (§4.9; operating-point shift, not yet adopted; D-017) |
+| E25 | 2026-12-21 | binary task, sampler-only imbalance handling | 5 | 1 (s42) | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.730 ± 0.100 | 0.760 ± 0.117 | AUC 0.856 ± 0.162; OOF bal acc 0.750 vs 0.661, OOF AUC 0.844 vs 0.844; paired bal +0.080 [−0.080, +0.233], 3/5; single-partition gain did not replicate on split 42 at seed 137; selection evidence in the five-partition, two-seed sampler test (§4.9), later rejected by confirmatory §4.11; D-017 |
 | E26 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 7 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.619 ± 0.119 | 0.637 ± 0.090 | partition OOF bal acc 0.661, AUC 0.778; D-022 |
 | E27 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 13 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.558 ± 0.186 | 0.577 ± 0.163 | partition OOF bal acc 0.589, AUC 0.657; D-022 |
 | E28 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 99 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.663 ± 0.236 | 0.680 ± 0.213 | partition OOF bal acc 0.679, AUC 0.680; D-022 |
 | E29 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 2024 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.744 ± 0.155 | 0.733 ± 0.137 | partition OOF bal acc 0.732, AUC 0.718; D-022 |
-| E30 | 2026-12-21 | binary task, sampler-only imbalance handling, second seed | 5 | s137 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.694 ± 0.069 | 0.713 ± 0.094 | AUC 0.809 ± 0.216; OOF bal acc 0.696 vs 0.696; paired vs E18 bal +0.003 [−0.083, +0.077], 2/5; single-partition E25 gain not seen here; part of five-partition, two-seed sampler test (§4.9, not yet adopted; D-017) |
+| E30 | 2026-12-21 | binary task, sampler-only imbalance handling, second seed | 5 | s137 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.694 ± 0.069 | 0.713 ± 0.094 | AUC 0.809 ± 0.216; OOF bal acc 0.696 vs 0.696; paired vs E18 bal +0.003 [−0.083, +0.077], 2/5; single-partition E25 gain not seen here; part of five-partition, two-seed sampler test (§4.9, later rejected by §4.11; D-017) |
 | E31 | 2026-12-21 | binary task, sampler-only, repeated split seed 7 | 5 | 1 (s42) | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.678 ± 0.265 | 0.687 ± 0.278 | partition OOF bal acc 0.714, AUC 0.816; D-017 |
 | E32 | 2026-12-21 | binary task, sampler-only, repeated split seed 13 | 5 | 1 (s42) | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.684 ± 0.144 | 0.717 ± 0.155 | partition OOF bal acc 0.732, AUC 0.806; D-017 |
 | E33 | 2026-12-21 | binary task, sampler-only, repeated split seed 99 | 5 | 1 (s42) | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.760 ± 0.172 | 0.777 ± 0.179 | partition OOF bal acc 0.768, AUC 0.765; D-017 |
@@ -544,6 +552,18 @@ Add one row per condition actually run. Never overwrite a row; add a new one.
 | E40 | 2026-12-21 | binary task, weighted CE, second seed, split seed 13 | 5 | s137 | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.593 ± 0.249 | 0.637 ± 0.228 | AUC 0.764 ± 0.349; partition OOF bal acc 0.661, AUC 0.744; matched seed-137 baseline for E36; D-017 |
 | E41 | 2026-12-21 | binary task, weighted CE, second seed, split seed 99 | 5 | s137 | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.707 ± 0.218 | 0.723 ± 0.228 | AUC 0.771 ± 0.230; partition OOF bal acc 0.714, AUC 0.765; matched seed-137 baseline for E37; D-017 |
 | E42 | 2026-12-21 | binary task, weighted CE, second seed, split seed 2024 | 5 | s137 | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.746 ± 0.123 | 0.747 ± 0.127 | AUC 0.767 ± 0.207; partition OOF bal acc 0.750, AUC 0.742; matched seed-137 baseline for E38; D-017 |
+| E43 | 2026-12-21 | confirmatory binary weighted CE, fresh partition 314, training seed 2025 | 5 | s2025 | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.718 ± 0.049 | 0.730 ± 0.069 | OOF bal acc 0.732, AUC 0.857; pre-registered §4.10 |
+| E44 | 2026-12-21 | confirmatory binary sampler, fresh partition 314, training seed 2025 | 5 | s2025 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.748 ± 0.068 | 0.777 ± 0.079 | OOF bal acc 0.768, AUC 0.819; pre-registered §4.10 |
+| E45 | 2026-12-21 | confirmatory binary weighted CE, fresh partition 314, training seed 2026 | 5 | s2026 | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.629 ± 0.121 | 0.643 ± 0.091 | OOF bal acc 0.661, AUC 0.791; pre-registered §4.10 |
+| E46 | 2026-12-21 | confirmatory binary sampler, fresh partition 314, training seed 2026 | 5 | s2026 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.698 ± 0.085 | 0.710 ± 0.100 | OOF bal acc 0.714, AUC 0.782; pre-registered §4.10 |
+| E47 | 2026-12-21 | confirmatory binary weighted CE, fresh partition 159, training seed 2025 | 5 | s2025 | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.665 ± 0.067 | 0.693 ± 0.084 | OOF bal acc 0.696, AUC 0.791; pre-registered §4.10 |
+| E48 | 2026-12-21 | confirmatory binary sampler, fresh partition 159, training seed 2025 | 5 | s2025 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.737 ± 0.075 | 0.777 ± 0.070 | OOF bal acc 0.768, AUC 0.908; pre-registered §4.10 |
+| E49 | 2026-12-21 | confirmatory binary weighted CE, fresh partition 159, training seed 2026 | 5 | s2026 | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.669 ± 0.042 | 0.707 ± 0.072 | OOF bal acc 0.696, AUC 0.797; pre-registered §4.10 |
+| E50 | 2026-12-21 | confirmatory binary sampler, fresh partition 159, training seed 2026 | 5 | s2026 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.673 ± 0.041 | 0.723 ± 0.070 | OOF bal acc 0.714, AUC 0.895; pre-registered §4.10 |
+| E51 | 2026-12-21 | confirmatory binary weighted CE, fresh partition 2718, training seed 2025 | 5 | s2025 | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.818 ± 0.210 | 0.830 ± 0.214 | OOF bal acc 0.821, AUC 0.832; pre-registered §4.10 |
+| E52 | 2026-12-21 | confirmatory binary sampler, fresh partition 2718, training seed 2025 | 5 | s2025 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.555 ± 0.158 | 0.613 ± 0.122 | OOF bal acc 0.589, AUC 0.746; sampler regression; pre-registered §4.10 |
+| E53 | 2026-12-21 | confirmatory binary weighted CE, fresh partition 2718, training seed 2026 | 5 | s2026 | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.730 ± 0.206 | 0.730 ± 0.199 | OOF bal acc 0.732, AUC 0.768; pre-registered §4.10 |
+| E54 | 2026-12-21 | confirmatory binary sampler, fresh partition 2718, training seed 2026 | 5 | s2026 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.654 ± 0.162 | 0.677 ± 0.172 | OOF bal acc 0.661, AUC 0.742; pre-registered §4.10; §4.11 rejects sampler |
 
 Results must be produced by the aggregation script so the numbers are reproducible.
 
@@ -1220,14 +1240,15 @@ CI excludes zero) and only 23/50 fold-runs favor the sampler. Under the
 project's evidence rule (paired CI excludes zero and the effect wins on most
 folds, replicated at a second seed) the sampler is a replicated, consistent
 positive signal but does not clear the bar for an unqualified balanced-accuracy
-improvement, so it is **not yet adopted** as the default recipe. It is the
-strongest candidate produced on the binary task: the under-called
-non-obstructive class is recalled better on 9/10 pairs without a detectable
-obstructive-recall cost, and ranking AUC is modestly higher. D-017's analytic
-equivalence holds in expected gradient but not in finite-sample,
-batch-normalised training: the sampler shifts the operating point toward the
-minority class. A pre-specified confirmatory evaluation (fresh partition or
-training seeds) is the next step before changing the adopted recipe.
+improvement, so it was **not adopted at this stage**. It was the strongest
+candidate produced on the binary task: the under-called non-obstructive class
+was recalled better on 9/10 pairs without a detectable obstructive-recall cost,
+and ranking AUC was modestly higher. D-017's analytic equivalence holds in
+expected gradient but not in finite-sample, batch-normalised training: the
+sampler shifts the operating point toward the minority class. A pre-specified
+confirmatory evaluation on fresh partitions and training seeds followed
+(§4.10), and its fresh result (§4.11) rejected the sampler; weighted CE remains
+the default.
 
 ### 4.10 Pre-specified confirmatory sampler evaluation (registered 2026-12-21, before training)
 
@@ -1272,6 +1293,59 @@ Otherwise weighted CE remains the default and the confirmatory result is reporte
 without adoption. This rule is fixed before training; no optional stopping or
 threshold tuning.
 
+### 4.11 Confirmatory sampler evaluation result (E43–E54)
+
+The pre-registered design in §4.10 completed on all 60 fold-runs. Fresh partition-level
+out-of-fold results:
+
+| Fresh pair (partition / training seed) | Weighted CE bal. acc | Sampler bal. acc | Δ bal. acc | Weighted recall `>70%` | Sampler recall `>70%` |
+|---|---:|---:|---:|---:|---:|
+| 314 / 2025 | 0.732 | 0.768 | +0.036 | 0.821 | 0.750 |
+| 314 / 2026 | 0.661 | 0.714 | +0.054 | 0.893 | 0.786 |
+| 159 / 2025 | 0.696 | 0.768 | +0.071 | 0.750 | 0.750 |
+| 159 / 2026 | 0.696 | 0.714 | +0.018 | 0.750 | 0.714 |
+| 2718 / 2025 | 0.821 | 0.589 | −0.232 | 0.857 | 0.536 |
+| 2718 / 2026 | 0.732 | 0.661 | −0.071 | 0.821 | 0.679 |
+| **Mean ± std** | **0.723 ± 0.055** | **0.702 ± 0.068** | **−0.021** | **0.816 ± 0.057** | **0.702 ± 0.089** |
+
+Paired fresh-only deltas (same-patient bootstrap, 4,000 replicates):
+
+| Metric | Partition-level Δ (95% CI), pairs won | Fold-level Δ (95% CI), folds won |
+|---|---:|---:|
+| Accuracy | −0.052 [−0.111, +0.012], 1/6 | **−0.049 [−0.106, −0.001]**, 5/30 |
+| Balanced accuracy | −0.021 [−0.082, +0.048], 4/6 | −0.009 [−0.068, +0.046], 9/30 |
+| Macro F1 | −0.036 [−0.100, +0.033], 4/6 | −0.028 [−0.088, +0.029], 9/30 |
+| Rank-pooled AUC | +0.010 [−0.036, +0.064], 2/6 | +0.016 [−0.038, +0.073], 13/30 |
+| Recall `<=70%` | +0.071 [−0.030, +0.200], 4/6 | +0.089 [−0.011, +0.189], 9/30 |
+| Recall `>70%` | **−0.113 [−0.179, −0.056]**, 0/6 | **−0.108 [−0.172, −0.050]**, 1/30 |
+
+**Decision: the sampler is not adopted.** All three pre-registered criteria fail:
+(1) the primary balanced-accuracy CI lower bound is −0.082, not > 0; (2) although 4/6
+pairs favour the sampler, only 9/30 fold-runs do; (3) the obstructive-recall CI
+[−0.179, −0.056] lies entirely below zero. The pair-level win count masks a large
+regression on partition 2718 (balanced accuracy −0.232, obstructive recall 0.536 vs
+0.857 at seed 2025). A post-hoc exclusion of 2718 would leave a small positive
+balanced-accuracy difference (+0.045) but the obstructive-recall drop persists
+(−0.054; all four remaining pairs non-positive), so the safety failure is not
+explained by that partition alone. The exclusion is not used for the decision.
+
+The pre-registered pooled update over the original 10 + fresh 6 = 16 partition-seed
+pairs is reported for precision:
+
+| Metric | Pooled 16-pair Δ (95% CI), pairs won | Fold-level Δ (95% CI), folds won |
+|---|---:|---:|
+| Accuracy | −0.003 [−0.045, +0.040], 7/16 | −0.002 [−0.030, +0.025], 24/80 |
+| Balanced accuracy | +0.023 [−0.023, +0.072], 13/16 | **+0.031 [+0.001, +0.060]**, 32/80 |
+| Macro F1 | +0.011 [−0.034, +0.062], 13/16 | +0.024 [−0.007, +0.054], 32/80 |
+| Rank-pooled AUC | **+0.028 [+0.002, +0.059]**, 8/16 | **+0.031 [+0.002, +0.062]**, 39/80 |
+| Recall `<=70%` | **+0.103 [+0.019, +0.194]**, 13/16 | **+0.115 [+0.060, +0.169]**, 25/80 |
+| Recall `>70%` | **−0.056 [−0.094, −0.024]**, 2/16 | **−0.053 [−0.090, −0.018]**, 9/80 |
+
+Pooling attenuates the original 10-pair balanced-accuracy estimate from +0.050 to
++0.023 and makes the obstructive-recall cost explicit. The original 10 pairs remain
+selection evidence; the fresh 6 are the confirmation test, and they reject the
+candidate. Weighted CE remains the adopted recipe.
+
 ---
 
 ## 5. Planned experiment matrix and run order
@@ -1284,8 +1358,12 @@ five partitions (§4.7.1–§4.7.2, not adopted), and the binary sampler-only
 condition evaluated across five partitions at both seeds (E25, E30–E42;
 10 partition-seed pairs: balanced accuracy +0.050 [−0.000, +0.107], rank AUC
 +0.039 [+0.006, +0.075], recall `<=70%` +0.121 [+0.027, +0.232]; an
-operating-point shift, not yet adopted pending a pre-specified confirmatory
-evaluation on fresh seeds/partitions).
+operating-point shift), and the pre-registered confirmatory evaluation on three
+fresh partitions × two fresh training seeds (E43–E54) **rejected the sampler**:
+fresh balanced accuracy −0.021 [−0.082, +0.048] (4/6 pairs; 9/30 folds) and
+recall `>70%` −0.113 [−0.179, −0.056] (0/6 pairs; 1/30 folds). Weighted CE
+remains the default; pooled 16 pairs are balanced accuracy +0.023 [−0.023,
++0.072] and recall `>70%` −0.056 [−0.094, −0.024].
 
 1. ~~**Smoke test (fold 1, 1 seed).**~~ done — see §3.
 2. ~~**E1 vs E2, all folds, fixed budget** (D-008).~~ done (§4.1): augmentation does not

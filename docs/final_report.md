@@ -69,17 +69,19 @@ The main findings, in order of evidential strength:
    (Δ +0.013, 95% CI [−0.140, +0.187], 2/5 folds won) and AUC 0.864 versus
    0.854 (Δ +0.010, CI [−0.103, +0.100]). The effect is inside noise and
    single-seed, so it is reported as exploratory and not adopted. A
-   sampler-only variant (E25, E30–E42; `--loss ce --sampler balanced`) is the
-   strongest candidate on the binary task: across 10 partition-seed pairs it
-   raises partition-OOF balanced accuracy by +0.050 [−0.000, +0.107] (9/10
-   pairs; fold-level +0.055 [+0.025, +0.087]) and recall `<=70%` by +0.121
-   [+0.027, +0.232] (9/10), with a small rank-AUC gain (+0.039 [+0.006,
-   +0.075]) and no confirmed obstructive-recall cost (−0.021 [−0.053,
-   +0.004]). This is a consistent operating-point shift toward the
-   non-obstructive class rather than a new ranking mechanism, and because the
-   partition-level balanced-accuracy CI includes zero (and 23/50 fold-runs
-   favour the sampler) it is **not yet adopted**; a pre-specified confirmatory
-   evaluation on fresh seeds/partitions is the next step.
+   sampler-only variant (E25, E30–E42; `--loss ce --sampler balanced`) looked
+   like the strongest candidate on the binary task across 10 partition-seed
+   pairs: balanced accuracy +0.050 [−0.000, +0.107] (9/10 pairs; fold-level
+   +0.055 [+0.025, +0.087]) and recall `<=70%` +0.121 [+0.027, +0.232]
+   (9/10), with a small rank-AUC gain (+0.039 [+0.006, +0.075]). A
+   pre-registered confirmatory evaluation on three fresh partitions × two
+   fresh training seeds (E43–E54) **rejected it**: balanced accuracy −0.021
+   [−0.082, +0.048] (4/6 pairs; 9/30 fold-runs) and recall `>70%` −0.113
+   [−0.179, −0.056] (0/6 pairs; 1/30 fold-runs). All three adoption criteria
+   failed, so weighted CE remains the default. Pooling all 16 partition-seed
+   pairs gives balanced accuracy +0.023 [−0.023, +0.072] and recall `>70%`
+   −0.056 [−0.094, −0.024], confirming that the apparent gain was largely an
+   operating-point shift with an obstructive-recall cost.
 
 The honest bottom line is **weak-but-valid / moderate**: a small-data,
 single-centre, patient-level benchmark with a reproducible binary
@@ -194,7 +196,7 @@ Per-class binary recall is the remaining weakness: `<=70%` recall is 0.533
 | Approach | Result | Evidence |
 |---|---|---|
 | Augmentation | No gain; normalization + augmentation degenerate | E2, E8 |
-| Oversampling / balanced sampler | 3-class: raised rare-class recall, lowered macro F1. Binary: across 5 partitions × 2 seeds, raises balanced accuracy and non-obstructive recall via an operating-point shift, but partition-level balanced-accuracy CI includes zero; not adopted | E1 vs E9; E25, E30–E42; D-017 |
+| Oversampling / balanced sampler | 3-class: raised rare-class recall, lowered macro F1. Binary: a 10-pair candidate (+0.050 balanced accuracy) failed pre-registered fresh confirmation (balanced accuracy −0.021, obstructive recall −0.113) and is rejected | E1 vs E9; E25, E30–E54; D-017 |
 | Focal loss | Worse on fixed budget | E10 |
 | Per-image standardization alone | No reliable effect after 2 seeds | E9 vs E1; D-013 |
 | Pretrained ResNet-18 | No gain on binary; **worse** on 3-class | E16/E17; D-016 |
@@ -340,12 +342,39 @@ difference is expected in expectation, but finite-sample, batch-normalised
 training is not equivalent and the sampler indeed shifts the class ratio
 draw-to-draw. Single-seed differences of this size are within seed noise (same
 recipe, E15 vs E18: balanced accuracy +0.036 [−0.065, +0.146], `<=70%` recall
-+0.143 [0.000, +0.357]). The pooled evidence
-is the strongest candidate produced on the binary task, but the
-partition-level balanced-accuracy CI has a lower bound of 0.000 and only 23/50
-fold-runs favour the sampler, so it is **not yet adopted** as the default
-recipe; a pre-specified confirmatory evaluation on fresh seeds/partitions is
-the next step.
++0.143 [0.000, +0.357]). The 10-pair evidence made the sampler a candidate, but
+the partition-level balanced-accuracy CI still had a lower bound of 0.000 and
+only 23/50 fold-runs favoured it, so it was not adopted pending confirmation.
+
+**Pre-registered confirmatory result (E43–E54).** The fresh test registered in
+[`experiments.md` §4.10](experiments.md#410-pre-specified-confirmatory-sampler-evaluation-registered-2026-12-21-before-training)
+used three previously unused patient-level partition seeds (314, 159, 2718) and
+two previously unused training seeds (2025, 2026). Partition-level
+out-of-fold results:
+
+| Fresh pair | Weighted CE bal. acc | Sampler bal. acc | Δ bal. acc | Weighted recall `>70%` | Sampler recall `>70%` |
+|---|---:|---:|---:|---:|---:|
+| 314 / 2025 | 0.732 | 0.768 | +0.036 | 0.821 | 0.750 |
+| 314 / 2026 | 0.661 | 0.714 | +0.054 | 0.893 | 0.786 |
+| 159 / 2025 | 0.696 | 0.768 | +0.071 | 0.750 | 0.750 |
+| 159 / 2026 | 0.696 | 0.714 | +0.018 | 0.750 | 0.714 |
+| 2718 / 2025 | 0.821 | 0.589 | −0.232 | 0.857 | 0.536 |
+| 2718 / 2026 | 0.732 | 0.661 | −0.071 | 0.821 | 0.679 |
+| **Mean ± std** | **0.723 ± 0.055** | **0.702 ± 0.068** | **−0.021** | **0.816 ± 0.057** | **0.702 ± 0.089** |
+
+Paired fresh-only deltas: balanced accuracy −0.021 [−0.082, +0.048] (4/6 pairs;
+fold-level 9/30) and recall `>70%` −0.113 [−0.179, −0.056] (0/6 pairs; 1/30).
+All three pre-registered criteria failed: the primary CI lower bound is not
+above zero, fold-run wins are far below 16/30, and the obstructive-recall CI is
+entirely below zero. Partition 2718 accounts for most of the balanced-accuracy
+loss (−0.232 at seed 2025), but even excluding it the remaining pairs still
+lose obstructive recall (−0.054), so the safety failure is not explained by one
+partition. The exclusion is post hoc and is not used for the decision.
+**Weighted CE remains the adopted recipe.** Pooling the original 10 and fresh
+6 pairs (16 partition-seed pairs) attenuates the apparent balanced-accuracy
+gain to +0.023 [−0.023, +0.072] and makes the obstructive-recall cost explicit
+(−0.056 [−0.094, −0.024], 2/16); the original 10 pairs are selection evidence,
+and the fresh 6 are the confirmation test that rejects the candidate.
 
 ### 4.6 Histogram equalization as a confound-control probe
 
@@ -420,14 +449,13 @@ anatomical signal.
   same-patient bootstrap −0.064 [−0.154, +0.014]) and does not selectively
   remove the brightness-overlap gap; residual edge-energy correlation remains.
   Neither result resolves the acquisition confound.
-- The sampler-only binary variant is the strongest candidate: across 10
-  partition-seed pairs it shifts the operating point toward the non-obstructive
-  class (balanced accuracy +0.050 [−0.000, +0.107], 9/10; recall `<=70%`
-  +0.121 [+0.027, +0.232], 9/10) with a small rank-AUC gain (+0.039 [+0.006,
-  +0.075], 6/10) and no confirmed obstructive-recall drop (−0.021 [−0.053,
-  +0.004]). It is not yet adopted because the partition-level balanced-accuracy
-  CI includes zero and only 23/50 fold-runs favour it; a pre-specified
-  confirmatory evaluation is the next step.
+- The sampler-only binary variant was a 10-pair candidate (balanced accuracy
+  +0.050 [−0.000, +0.107], 9/10; recall `<=70%` +0.121 [+0.027, +0.232],
+  9/10), but a pre-registered fresh evaluation rejected it: balanced accuracy
+  −0.021 [−0.082, +0.048] (4/6 pairs; 9/30 folds) and obstructive recall
+  −0.113 [−0.179, −0.056] (0/6 pairs; 1/30). Pooled over 16 pairs the
+  balanced-accuracy gain falls to +0.023 [−0.023, +0.072] with a recall `>70%`
+  cost of −0.056 [−0.094, −0.024]. Weighted CE remains the default.
 - The pipeline is leak-free at the patient level, deterministic, tested
   (pytest), and documented with full provenance.
 
@@ -537,7 +565,10 @@ All results are regenerated into `results/` (git-ignored); figures are in
   accuracy and rank AUC for z-score vs equalized input.
 - `docs/figures/sampler_repeated_cv.png` — paired partition-level balanced
   accuracy and rank AUC for weighted CE vs balanced sampler across five
-  partitions and both training seeds.
+  partitions and both training seeds (the selection experiment).
+- `docs/figures/confirmatory_sampler_cv.png` — paired fresh-partition balanced
+  accuracy and recall `>70%` for the pre-registered confirmatory test
+  (partitions 314, 159, 2718; training seeds 2025, 2026).
 
 ---
 
@@ -552,8 +583,9 @@ moderately (0.776 ± 0.065, range 0.670–0.844), so the original ~0.85 should
 not be over-interpreted. Every attempt to improve capacity, augmentation, loss
 weighting, or imbalance handling was negative or inconclusive (E19's class
 weighting traded recall between classes without a confirmed gain; the
-sampler-only variant is the strongest candidate, shifting the operating point
-toward the non-obstructive class, but is not yet adopted — §4.5). The main
+sampler-only variant produced a 10-pair candidate signal but was rejected by a
+pre-registered fresh evaluation, with balanced accuracy −0.021 and obstructive
+recall −0.113 — §4.5). The main
 scientific caution is the acquisition confound: absolute brightness is removed
 by standardization, but class-correlated scale-invariant structure persists
 and overlap-subset discrimination is lower. Histogram equalization removes the
