@@ -40,7 +40,7 @@ Most things tried here pass (1) and (2) and fail (3) and (4). One thing has pass
 | **Balanced accuracy (5 repeated splits)** | **0.686 ± 0.035** (partition-level, n=42 each) |
 | **AUC for `>70%` (5 repeated splits)** | **0.776 ± 0.065** (range 0.670–0.844) |
 | **Equalized-input probe (5 splits)** | AUC **0.712 ± 0.047**, balanced accuracy **0.661 ± 0.052** (not adopted) |
-| **Sampler-only probe (2 seeds)** | balanced accuracy Δ **+0.045 [−0.034, +0.122]**, AUC Δ −0.017; seed-42 gain did not replicate (not adopted) |
+| **Sampler-only probe (5 splits, seed 42)** | balanced accuracy **+0.057 [+0.007, +0.107]** (5/5 partitions), recall `<=70%` +0.157 [+0.072, +0.246], rank AUC +0.028 [−0.014, +0.067]; operating-point shift; seed-137 replication running |
 | **Macro F1 (same split)** | 0.652 (s42) / 0.683 (s137) |
 
 Headline comparison, paired by fold and seed (n = 10):
@@ -172,10 +172,17 @@ equivalent sampler mechanism improve the non-obstructive under-call? (D-017 unte
 - Seed-noise reference (E15 vs E18, same recipe, different seed): balanced accuracy
   +0.036 [−0.065, +0.146], `<=70%` recall +0.143 [0.000, +0.357], rank AUC −0.013
   [−0.126, +0.089]. E25's single-seed gain is the same size as seed noise.
-
-**Not adopted.** Consistent with D-017's analytic equivalence: the sampler shifts the
-decision prior/threshold, not the patient ranking. Five-partition sampler replication is
-running.
+- **Five-partition replication at seed 42 (E25, E31–E34)** changes the picture: partition
+  OOF balanced accuracy 0.743 ± 0.020 vs 0.686 ± 0.035 (paired Δ +0.057, CI
+  [+0.007, +0.107], **5/5 partitions**); recall `<=70%` 0.729 vs 0.571 (Δ +0.157,
+  CI [+0.072, +0.246], 5/5); recall `>70%` 0.757 vs 0.800 (Δ −0.043,
+  CI [−0.094, +0.002]); rank AUC 0.803 vs 0.776 (Δ +0.028, CI [−0.014, +0.067], 2/5);
+  macro F1 Δ +0.042 [−0.006, +0.093]. Fold-level balanced accuracy Δ +0.058
+  [+0.007, +0.109]. Patient score-rank correlation between conditions is 0.83.
+- This is a consistent **operating-point shift**: the sampler raises non-obstructive recall
+  on every partition with a small obstructive-recall drop; ranking AUC is essentially
+  unchanged. A five-partition seed-137 replication (E35–E38) is running before any
+  adoption decision, because the project's evidence rule also requires a second seed.
 
 ### 2026-12-19 — Brightness and contrast confound quantified
 
@@ -378,10 +385,11 @@ macro F1 0.411 ± 0.187 at seed 42.
 3. ~~**Evaluate the histogram-equalization control on repeated partitions**~~ done: five
    paired partitions show lower rank AUC (0.712 vs 0.776; Δ −0.064 [−0.128, −0.002]) and no
    selective removal of the overlap gap. Equalization is not adopted.
-4. ~~**Binary + `--sampler balanced`**~~ done at two seeds (E25, E30; `--loss ce` to avoid
-   double correction): the seed-42 balanced-accuracy gain (+0.080) did not replicate at
-   seed 137 (+0.003); pooled Δ +0.045 [−0.034, +0.122], rank AUC −0.017 [−0.115, +0.071].
-   Sampler not adopted; five-partition sampler replication is running.
+4. **Binary + `--sampler balanced`** — seed-42 result across five partitions passes the
+   paired-CI rule for balanced accuracy (+0.057 [+0.007, +0.107], 5/5 partitions) and
+   `<=70%` recall (+0.157 [+0.072, +0.246], 5/5), but rank AUC is only +0.028
+   [−0.014, +0.067] (2/5), i.e. an operating-point shift. Seed-137 five-partition
+   replication (E35–E38) is running; decide adoption when it completes.
 
 ---
 
