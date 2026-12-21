@@ -40,6 +40,7 @@ Most things tried here pass (1) and (2) and fail (3) and (4). One thing has pass
 | **Balanced accuracy (5 repeated splits)** | **0.686 ± 0.035** (partition-level, n=42 each) |
 | **AUC for `>70%` (5 repeated splits)** | **0.776 ± 0.065** (range 0.670–0.844) |
 | **Equalized-input probe (5 splits)** | AUC **0.712 ± 0.047**, balanced accuracy **0.661 ± 0.052** (not adopted) |
+| **Sampler-only probe (2 seeds)** | balanced accuracy Δ **+0.045 [−0.034, +0.122]**, AUC Δ −0.017; seed-42 gain did not replicate (not adopted) |
 | **Macro F1 (same split)** | 0.652 (s42) / 0.683 (s137) |
 
 Headline comparison, paired by fold and seed (n = 10):
@@ -152,6 +153,30 @@ surviving z-scoring contribute to the model's apparent signal?
   rank AUC and shifts recall toward the obstructive class; it removes useful contrast
   information and does not establish anatomical validation.
 
+### 2026-12-21 — Binary sampler-only test at two seeds (E25, E30)
+
+**Question asked:** the binary recipe uses class-weighted CE (no sampler); does the
+equivalent sampler mechanism improve the non-obstructive under-call? (D-017 untested corner.)
+
+- E25 (`--loss ce --sampler balanced`, seed 42): fold balanced accuracy 0.760 ± 0.117 vs
+  E15 0.680 ± 0.183 (paired Δ +0.080, CI [−0.080, +0.233], 3/5 folds); macro F1 0.730 ± 0.100
+  vs 0.652 (Δ +0.079, CI [−0.100, +0.256]); AUC 0.856 vs 0.854 (Δ +0.001); recall `<=70%`
+  0.733 vs 0.533, `>70%` 0.787 vs 0.827. Partition OOF balanced accuracy 0.750 vs 0.661,
+  OOF rank AUC 0.844 vs 0.844.
+- E30 (seed 137) **did not replicate**: balanced accuracy 0.713 ± 0.094 vs E18 0.710 ± 0.081
+  (Δ +0.003 [−0.083, +0.077], 2/5); AUC 0.809 ± 0.216 vs 0.844 (Δ −0.036 [−0.182, +0.102]);
+  partition OOF balanced accuracy 0.696 vs 0.696, AUC 0.797 vs 0.832.
+- Pooled across the two seeds: partition OOF balanced accuracy +0.045 [−0.034, +0.122],
+  macro F1 +0.043 [−0.039, +0.123], rank AUC −0.017 [−0.115, +0.071], recall `<=70%`
+  +0.071 [−0.053, +0.206]. Every interval includes zero.
+- Seed-noise reference (E15 vs E18, same recipe, different seed): balanced accuracy
+  +0.036 [−0.065, +0.146], `<=70%` recall +0.143 [0.000, +0.357], rank AUC −0.013
+  [−0.126, +0.089]. E25's single-seed gain is the same size as seed noise.
+
+**Not adopted.** Consistent with D-017's analytic equivalence: the sampler shifts the
+decision prior/threshold, not the patient ranking. Five-partition sampler replication is
+running.
+
 ### 2026-12-19 — Brightness and contrast confound quantified
 
 **Question asked:** does the brightness shortcut survive per-image standardization, and
@@ -205,7 +230,9 @@ correction. Also a risk: duplicating frames from 14 patients makes the model re-
 near-identical images, which can memorise patients rather than learn the class. Patient-level
 folds keep that out of the validation score, so it would look better than it generalises.
 
-**Status:** logged as a design question; optional run `binary + --sampler balanced` pending.
+**Status:** resolved 2026-12-21 — binary sampler tested at two seeds (E25, E30): seed-42
+balanced-accuracy gain (+0.080) did not replicate at seed 137 (+0.003); pooled Δ +0.045
+[−0.034, +0.122] with ranking AUC −0.017; sampler not adopted (weighted CE remains).
 
 ### 2026-12-13 — Binary task confirmed on a second seed; adopted as the default
 
@@ -309,7 +336,7 @@ macro F1 0.411 ± 0.187 at seed 42.
 | Approach | Result | Evidence |
 |---|---|---|
 | Data augmentation | No gain | E2, single seed, inside noise |
-| Oversampling / balanced sampler | Raises rare-class recall, lowers macro F1 | E1 vs E9; NO data added |
+| Oversampling / balanced sampler | 3-class: raises rare-class recall, lowers macro F1. Binary (E25/E30): seed-42 balanced-accuracy gain did not replicate at seed 137; ranking AUC unchanged | E1 vs E9; E25, E30; NO data added |
 | Focal loss | Worse | E10 |
 | Augmentation + standardization | Degenerate | E8, train loss stalled at ~0.85 |
 | Pretrained ResNet-18 | No gain on binary; **worse** on 3-class | E16/E17, 0/5 folds |
@@ -351,8 +378,10 @@ macro F1 0.411 ± 0.187 at seed 42.
 3. ~~**Evaluate the histogram-equalization control on repeated partitions**~~ done: five
    paired partitions show lower rank AUC (0.712 vs 0.776; Δ −0.064 [−0.128, −0.002]) and no
    selective removal of the overlap gap. Equalization is not adopted.
-4. **Binary + `--sampler balanced`** (E25) is running now with `--loss ce` to avoid double
-   correction; this closes the oversampling-vs-weighting corner noted in D-017.
+4. ~~**Binary + `--sampler balanced`**~~ done at two seeds (E25, E30; `--loss ce` to avoid
+   double correction): the seed-42 balanced-accuracy gain (+0.080) did not replicate at
+   seed 137 (+0.003); pooled Δ +0.045 [−0.034, +0.122], rank AUC −0.017 [−0.115, +0.071].
+   Sampler not adopted; five-partition sampler replication is running.
 
 ---
 

@@ -460,6 +460,7 @@ would not by itself prove anatomical signal.
 | 2026-12-20 | Trained remaining repeated partitions split 99 and 2024 (E23, E24) and E22 equalized-input probe; updated repeated-CV analysis to five partitions | `results/*` (ignored), `data/folds/repeated/` (ignored) | D-020, D-022 | results in §4.7–§4.8; 25 fold-runs total for adopted recipe |
 | 2026-12-21 | Replicated the equalization probe on splits 7, 13, 99, 2024 (E26–E29); added paired repeated-CV comparison and brightness-overlap analysis scripts; rejected equalization | `scripts/compare_repeated.py` (new), `scripts/overlap_analysis.py` (new), `scripts/make_report_figures.py`, `results/*` (ignored) | D-022 | five-partition AUC 0.776 → 0.712 (Δ −0.064 [−0.128, −0.002]); overlap AUC 0.678 → 0.613; `pytest`: 74 passed |
 | 2026-12-21 | Ran E25 (binary, `--loss ce --sampler balanced`, seed 42) to close the D-017 binary-sampler corner; launched E30 (seed 137) | `results/*` (ignored) | D-017 | fold balanced accuracy 0.760 ± 0.117 vs 0.680; AUC 0.856 vs 0.854; paired bal +0.080 [−0.080, +0.233], 3/5; exploratory |
+| 2026-12-21 | Completed E30 (sampler-only, seed 137) and seed-noise reference; launched five-partition sampler replication | `results/*` (ignored), `docs/experiments.md` | D-017 | E30 bal 0.713 vs 0.710 (+0.003 [−0.083, +0.077]); pooled sampler Δ bal +0.045 [−0.034, +0.122], AUC −0.017; E25 gain did not replicate; sampler not adopted |
 
 ### Pending changes (not implemented yet)
 
@@ -471,7 +472,7 @@ would not by itself prove anatomical signal.
 | Perimeter of the negative result on augmentation | E8 shows scheduler interaction, not augmentation alone | needs `--scheduler none` control |
 | Acquisition-confound control (histogram matching / CLAHE / external matched cohort) | scale-invariant structure remains class-correlated (§4.7) | partly done: equalization probe replicated across five partitions and not adopted (§4.7.1–§4.7.2); needs external matched cohort and separate overlap reporting |
 | Repeated splits 99 and 2024 | tighten AUC split-variance estimate | **done** (E23, E24; §4.8): five partitions give AUC 0.776 ± 0.065 |
-| Binary + sampler balanced | close the D-017 oversampling-vs-weighting corner | E25 (seed 42) done: AUC unchanged, balanced accuracy +0.080 [−0.080, +0.233], 3/5 folds; second seed E30 running |
+| Binary + sampler balanced | close the D-017 oversampling-vs-weighting corner | **done at two seeds (E25, E30)**: seed-42 balanced-accuracy gain did not replicate (+0.003 at seed 137); pooled Δ +0.045 [−0.034, +0.122], rank AUC −0.017; sampler not adopted; five-partition replication running |
 
 ---
 
@@ -506,11 +507,12 @@ Add one row per condition actually run. Never overwrite a row; add a new one.
 | E22 | 2026-12-20 | binary task, scratch CNN, equalized input, original split | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.637 ± 0.196 | 0.663 ± 0.183 | confound-control probe (D-022); partition OOF bal acc 0.643, AUC 0.727; five-partition replication E26–E29 |
 | E23 | 2026-12-20 | binary task, scratch CNN, repeated split seed 99 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.689 ± 0.180 | 0.693 ± 0.179 | partition-level bal acc 0.696, AUC 0.804; D-020 |
 | E24 | 2026-12-20 | binary task, scratch CNN, repeated split seed 2024 | 5 | 1 (s42) | 60 epochs, last | off | standardize, weighted_ce, video_max | 0.737 ± 0.075 | 0.730 ± 0.069 | partition-level bal acc 0.732, AUC 0.784; D-020 |
-| E25 | 2026-12-21 | binary task, sampler-only imbalance handling | 5 | 1 (s42) | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.730 ± 0.100 | 0.760 ± 0.117 | AUC 0.856 ± 0.162; OOF bal acc 0.750 vs 0.661, OOF AUC 0.844 vs 0.844; paired bal +0.080 [−0.080, +0.233], 3/5; exploratory, second seed E30 running (D-017) |
+| E25 | 2026-12-21 | binary task, sampler-only imbalance handling | 5 | 1 (s42) | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.730 ± 0.100 | 0.760 ± 0.117 | AUC 0.856 ± 0.162; OOF bal acc 0.750 vs 0.661, OOF AUC 0.844 vs 0.844; paired bal +0.080 [−0.080, +0.233], 3/5; exploratory, not replicated at seed 137 (D-017) |
 | E26 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 7 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.619 ± 0.119 | 0.637 ± 0.090 | partition OOF bal acc 0.661, AUC 0.778; D-022 |
 | E27 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 13 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.558 ± 0.186 | 0.577 ± 0.163 | partition OOF bal acc 0.589, AUC 0.657; D-022 |
 | E28 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 99 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.663 ± 0.236 | 0.680 ± 0.213 | partition OOF bal acc 0.679, AUC 0.680; D-022 |
 | E29 | 2026-12-21 | binary task, scratch CNN, equalized input, split seed 2024 | 5 | 1 (s42) | 60 epochs, last | off | equalize + z-score, weighted_ce, video_max | 0.744 ± 0.155 | 0.733 ± 0.137 | partition OOF bal acc 0.732, AUC 0.718; D-022 |
+| E30 | 2026-12-21 | binary task, sampler-only imbalance handling, second seed | 5 | s137 | 60 epochs, last | off | standardize, ce, balanced sampler, video_max | 0.694 ± 0.069 | 0.713 ± 0.094 | AUC 0.809 ± 0.216; OOF bal acc 0.696 vs 0.696; paired vs E18 bal +0.003 [−0.083, +0.077], 2/5; E25 gain did not replicate; D-017 |
 
 Results must be produced by the aggregation script so the numbers are reproducible.
 
@@ -1032,6 +1034,14 @@ so summary ROC metrics are reported alongside the pooled table (pooled values
 shown for the stored operating point of E19; its per-fold mean balanced
 accuracy is 0.693).
 
+**Seed-noise reference (E15 vs E18, same recipe).** Changing only the training
+seed moves the partition-level out-of-fold metrics by: balanced accuracy
++0.036 [−0.065, +0.146], macro F1 +0.023 [−0.083, +0.134], rank AUC −0.013
+[−0.126, +0.089], `<=70%` recall +0.143 [+0.000, +0.357], `>70%` recall −0.071
+[−0.179, +0.000] (patient bootstrap; `scripts/compare_repeated.py`). Every
+single-seed difference smaller than this is not evidence of a mechanism — in
+particular a single-seed balanced-accuracy or non-obstructive-recall gain.
+
 **E19 — class-weight power 2.0 (exploratory, seed 42):** weights become
 `(1/count)^2` (normalised), roughly 2.0 : 0.5 instead of 1.33 : 0.67.
 
@@ -1068,8 +1078,42 @@ The sampler moves the decision threshold toward the non-obstructive class and
 raises balanced accuracy in this single seed, but the ranking AUC is unchanged
 and every paired interval includes zero. This is consistent with D-017's
 analytic equivalence: the mechanism changes the prior/threshold, not the
-ranking. E25 is **not adopted**; a second training seed (E30) is running to
-test whether the balanced-accuracy shift replicates.
+ranking.
+
+**E30 — sampler-only, second seed (seed 137).** Repeating the exact E25
+condition with training seed 137 does **not** replicate the balanced-accuracy
+gain:
+
+| Metric | E18 (weighted CE, s137) | E30 (sampler, s137) | Paired Δ (95% CI), folds won |
+|---|---:|---:|---:|
+| Balanced accuracy (fold) | 0.710 ± 0.081 | 0.713 ± 0.094 | +0.003 [−0.083, +0.077], 2/5 |
+| Macro F1 (fold) | 0.683 ± 0.086 | 0.694 ± 0.069 | +0.010 [−0.079, +0.089], 2/5 |
+| AUC (fold) | 0.844 ± 0.140 | 0.809 ± 0.216 | −0.036 [−0.182, +0.102], 2/5 |
+| Recall `<=70%` | 0.667 ± 0.236 | 0.600 ± 0.279 | — |
+| Recall `>70%` | 0.753 ± 0.143 | 0.827 ± 0.119 | — |
+| Partition OOF balanced accuracy | 0.696 | 0.696 | — |
+| Partition OOF rank-pooled AUC | 0.832 | 0.797 | — |
+
+Pooled across both seeds (E15+E18 vs E25+E30; each seed is a separate run on
+the same 42 patients, paired patient bootstrap within each seed):
+
+| Metric (mean of 2 seeds) | weighted CE | sampler | Paired Δ (95% CI) |
+|---|---:|---:|---:|
+| Partition OOF balanced accuracy | 0.679 ± 0.025 | 0.723 ± 0.038 | +0.045 [−0.034, +0.122] |
+| Partition OOF macro F1 | 0.677 ± 0.016 | 0.720 ± 0.029 | +0.043 [−0.039, +0.123] |
+| Partition OOF rank-pooled AUC | 0.838 ± 0.009 | 0.821 ± 0.033 | −0.017 [−0.115, +0.071] |
+| Partition OOF recall `<=70%` | 0.571 ± 0.101 | 0.643 ± 0.101 | +0.071 [−0.053, +0.206] |
+| Partition OOF recall `>70%` | 0.786 ± 0.051 | 0.804 ± 0.025 | +0.018 [−0.074, +0.107] |
+
+The seed-42 gain (+0.080 balanced accuracy, +0.20 `<=70%` recall) is the same
+size as the seed-noise reference above and does not replicate at seed 137
+(+0.003 balanced accuracy, OOF balanced accuracy unchanged at 0.696, AUC
+lower). The pooled interval includes zero on every metric and ranking AUC is
+not improved. This is the empirical confirmation of D-017: the sampler changes
+the decision prior/threshold, not the ranking, and the apparent single-seed
+balanced-accuracy benefit is seed noise. **Sampler is not adopted**; weighted
+CE remains the recipe. Repeated-partition sampler runs are in progress to
+check whether the pooled direction survives across patient partitions.
 
 ---
 
@@ -1077,9 +1121,11 @@ test whether the balanced-accuracy shift replicates.
 
 Status as of 2026-12-21: §4.5–§4.9 done; binary task adopted, repeated-split
 variance estimated from five partitions, brightness confound quantified,
-operating points reported, E19 class-weight test run, and the histogram
-equalization probe completed at feature level and replicated across five
-partitions (§4.7.1–§4.7.2).
+operating points reported, E19 class-weight test run and rejected, the
+histogram equalization probe completed at feature level and replicated across
+five partitions (§4.7.1–§4.7.2, not adopted), and the binary sampler-only
+condition tested at two seeds (E25, E30; gain did not replicate, not adopted;
+five-partition replication running).
 
 1. ~~**Smoke test (fold 1, 1 seed).**~~ done — see §3.
 2. ~~**E1 vs E2, all folds, fixed budget** (D-008).~~ done (§4.1): augmentation does not

@@ -67,7 +67,12 @@ The main findings, in order of evidential strength:
    0.720; balanced accuracy was 0.693 ± 0.053 versus 0.680 ± 0.183
    (Δ +0.013, 95% CI [−0.140, +0.187], 2/5 folds won) and AUC 0.864 versus
    0.854 (Δ +0.010, CI [−0.103, +0.100]). The effect is inside noise and
-   single-seed, so it is reported as exploratory and not adopted.
+   single-seed, so it is reported as exploratory and not adopted. A
+   sampler-only variant (E25, E30; `--loss ce --sampler balanced`) gave a
+   balanced-accuracy gain at seed 42 that did not replicate at seed 137
+   (Δ +0.080 vs +0.003; pooled Δ +0.045 [−0.034, +0.122]) with unchanged
+   ranking AUC, consistent with a decision-prior shift rather than better
+   patient ranking.
 
 The honest bottom line is **weak-but-valid / moderate**: a small-data,
 single-centre, patient-level benchmark with a reproducible binary
@@ -182,7 +187,7 @@ Per-class binary recall is the remaining weakness: `<=70%` recall is 0.533
 | Approach | Result | Evidence |
 |---|---|---|
 | Augmentation | No gain; normalization + augmentation degenerate | E2, E8 |
-| Oversampling / balanced sampler | Raised rare-class recall, lowered macro F1 | E1 vs E9; D-017 |
+| Oversampling / balanced sampler | 3-class: raised rare-class recall, lowered macro F1. Binary: single-seed balanced-accuracy gain did not replicate (E25 vs E30); ranking AUC unchanged | E1 vs E9; E25, E30; D-017 |
 | Focal loss | Worse on fixed budget | E10 |
 | Per-image standardization alone | No reliable effect after 2 seeds | E9 vs E1; D-013 |
 | Pretrained ResNet-18 | No gain on binary; **worse** on 3-class | E16/E17; D-016 |
@@ -290,6 +295,24 @@ rose 0.42 → 0.75, but folds 3 and 5 fell), with no clear mean gain and only 2/
 folds won. The single-seed result is not replicated; power 2.0 remains
 exploratory and the default stays at power 1.0. If pursued, it needs a second
 seed and repeated partitions before any claim.
+
+**Exploratory sampler-only test (E25, E30; D-017).** The alternative
+imbalance mechanism — equal weighting with a balanced patient sampler
+(`--loss ce --sampler balanced`) — was tested on the same frozen recipe at two
+training seeds. Seed 42 (E25) raised balanced accuracy to 0.760 ± 0.117 vs
+E15's 0.680 ± 0.183 (paired Δ +0.080, 95% CI [−0.080, +0.233], 3/5 folds) with
+unchanged AUC (0.856 vs 0.854; partition OOF AUC 0.844 vs 0.844).
+**Seed 137 did not replicate:** E30 balanced accuracy was 0.713 ± 0.094 vs
+E18's 0.710 ± 0.081 (Δ +0.003 [−0.083, +0.077], 2/5) and AUC 0.809 vs 0.844
+(Δ −0.036, CI includes zero). Pooling both seeds, sampler vs weighted CE gives
+partition OOF balanced accuracy +0.045 [−0.034, +0.122], macro F1 +0.043
+[−0.039, +0.123], rank AUC −0.017 [−0.115, +0.071]. Single-seed differences of
+this size are within seed noise: changing only the seed under the same recipe
+(E15 vs E18) moves balanced accuracy by +0.036 [−0.065, +0.146] and `<=70%`
+recall by +0.143 [0.000, +0.357]. The sampler result is consistent with
+D-017's analytic equivalence — reweighting shifts the decision prior, not the
+ranking — and the sampler is **not adopted**. A five-partition replication is
+in progress.
 
 ### 4.6 Histogram equalization as a confound-control probe
 
