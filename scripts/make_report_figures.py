@@ -34,6 +34,19 @@ EQUALIZE_TAGS = [
     ("split 2024", "r2024_bin_s42", "r2024_bin_eq_s42"),
 ]
 
+SAMPLER_TAGS = [
+    ("s42 split 42", "e15_bin_cnn_s42", "e25_bin_sampler_s42"),
+    ("s42 split 7", "r7_bin_s42", "r7_bin_sampler_s42"),
+    ("s42 split 13", "r13_bin_s42", "r13_bin_sampler_s42"),
+    ("s42 split 99", "r99_bin_s42", "r99_bin_sampler_s42"),
+    ("s42 split 2024", "r2024_bin_s42", "r2024_bin_sampler_s42"),
+    ("s137 split 42", "e18_bin_cnn_s137", "e30_bin_sampler_s137"),
+    ("s137 split 7", "r7_bin_s137", "r7_bin_sampler_s137"),
+    ("s137 split 13", "r13_bin_s137", "r13_bin_sampler_s137"),
+    ("s137 split 99", "r99_bin_s137", "r99_bin_sampler_s137"),
+    ("s137 split 2024", "r2024_bin_s137", "r2024_bin_sampler_s137"),
+]
+
 
 def load_predictions(run_tag: str) -> list[pd.DataFrame]:
     tables = []
@@ -156,6 +169,91 @@ def plot_equalize_repeated_cv() -> None:
     fig.suptitle("Histogram equalization probe across patient-level partitions")
     fig.tight_layout()
     fig.savefig(FIG_DIR / "equalize_repeated_cv.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_sampler_repeated_cv() -> None:
+    def partition_metrics(tag: str) -> tuple[float, float] | None:
+        tables = load_predictions(tag)
+        if not tables:
+            return None
+        frames = []
+        for fold, table in enumerate(tables, start=1):
+            table = table.copy()
+            table["fold"] = fold
+            frames.append(table)
+        combined = pd.concat(frames, ignore_index=True)
+        y = combined["actual"].astype(int).to_numpy()
+        pred = combined["predicted"].astype(int).to_numpy()
+        ranks = combined.groupby("fold")["p_>70%"].rank(pct=True).to_numpy()
+        return (
+            float(balanced_accuracy_score(y, pred)),
+            float(roc_auc_score(y, ranks)),
+        )
+
+    rows = []
+    for label, base_tag, sampler_tag in SAMPLER_TAGS:
+        base = partition_metrics(base_tag)
+        sampler = partition_metrics(sampler_tag)
+        if base is None or sampler is None:
+            continue
+        rows.append((label, base, sampler))
+    if not rows:
+        return
+
+    positions = np.arange(len(rows))
+    fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
+    for ax, index, title in (
+        (axes[0], 0, "Balanced accuracy (OOF)"),
+        (axes[1], 1, "Rank-pooled AUC (OOF)"),
+    ):
+        base_values = [row[1][index] for row in rows]
+        sampler_values = [row[2][index] for row in rows]
+        for pos, base_value, sampler_value in zip(
+            positions, base_values, sampler_values, strict=True
+        ):
+            ax.plot(
+                [pos, pos],
+                [base_value, sampler_value],
+                color="gray",
+                alpha=0.5,
+            )
+        ax.scatter(
+            positions,
+            base_values,
+            color="#2b6cb0",
+            label="weighted CE (adopted)",
+            zorder=3,
+        )
+        ax.scatter(
+            positions,
+            sampler_values,
+            color="#dd6b20",
+            label="CE + balanced sampler",
+            zorder=3,
+        )
+        ax.axvline(4.5, color="gray", linestyle=":", linewidth=1)
+        ax.set_xticks(positions)
+        ax.set_xticklabels(
+            [row[0] for row in rows], rotation=35, ha="right", fontsize=8
+        )
+        ax.set_title(title)
+        ax.grid(axis="y", alpha=0.25)
+    axes[1].axhline(0.5, color="gray", linestyle="--", linewidth=1)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=2,
+        frameon=False,
+        fontsize=9,
+    )
+    fig.suptitle(
+        "Binary sampler-only probe across patient-level partitions and seeds"
+    )
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.savefig(FIG_DIR / "sampler_repeated_cv.png", dpi=180)
     plt.close(fig)
 
 
@@ -354,6 +452,7 @@ def main() -> None:
     plot_brightness()
     plot_preprocessing_probe()
     plot_equalize_repeated_cv()
+    plot_sampler_repeated_cv()
     print(f"Wrote figures to {FIG_DIR}")
     for p in sorted(FIG_DIR.glob("*.png")):
         print(" ", p.name)

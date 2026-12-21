@@ -37,10 +37,11 @@ Most things tried here pass (1) and (2) and fail (3) and (4). One thing has pass
 | **Imbalance handling** | Patient-level class-weighted cross-entropy (power 1.0; no oversampling) |
 | **Patient pooling** | Mean within each video, elementwise max across videos |
 | **Balanced accuracy (same split, 2 seeds)** | **0.695 ± 0.134** (10 fold-runs) |
-| **Balanced accuracy (5 repeated splits)** | **0.686 ± 0.035** (partition-level, n=42 each) |
-| **AUC for `>70%` (5 repeated splits)** | **0.776 ± 0.065** (range 0.670–0.844) |
+| **Balanced accuracy (5 repeated splits, seed 42)** | **0.686 ± 0.035** (partition-level, n=42 each; same-patient bootstrap 95% CI [0.550, 0.819]) |
+| **Balanced accuracy (5 repeated splits, seed 137)** | **0.700 ± 0.034** (matched weighted-CE baseline) |
+| **AUC for `>70%` (5 repeated splits, seed 42)** | **0.776 ± 0.065** (range 0.670–0.844; same-patient bootstrap 95% CI [0.617, 0.908]) |
 | **Equalized-input probe (5 splits)** | AUC **0.712 ± 0.047**, balanced accuracy **0.661 ± 0.052** (not adopted) |
-| **Sampler-only probe (5 splits, seed 42)** | balanced accuracy **+0.057 [+0.007, +0.107]** (5/5 partitions), recall `<=70%` +0.157 [+0.072, +0.246], rank AUC +0.028 [−0.014, +0.067]; operating-point shift; seed-137 replication running |
+| **Sampler-only probe (5 splits × 2 seeds)** | balanced accuracy **0.743 ± 0.031 vs 0.693 ± 0.034** (Δ +0.050 [−0.000, +0.107], 9/10 partition-seed pairs; fold-level +0.055 [+0.025, +0.087]); recall `<=70%` +0.121 [+0.027, +0.232] (9/10); rank AUC +0.039 [+0.006, +0.075]; operating-point shift; **not yet adopted** (pre-specified confirmation next) |
 | **Macro F1 (same split)** | 0.652 (s42) / 0.683 (s137) |
 
 Headline comparison, paired by fold and seed (n = 10):
@@ -58,7 +59,9 @@ partition-level out-of-fold balanced accuracy is **0.686 ± 0.035** and macro F1
 **0.687 ± 0.040**. Rank-pooled AUC is **0.776 ± 0.065**
 (0.844 / 0.776 / 0.670 / 0.804 / 0.784), so the original split's ~0.85 is still
 on the optimistic end but the estimate is more stable than the earlier
-three-partition value.
+three-partition value. Same-patient bootstrap 95% CIs for the partition means
+are balanced accuracy [0.550, 0.819], macro F1 [0.545, 0.809], and AUC
+[0.617, 0.908].
 
 ### What this does and does not mean
 
@@ -119,11 +122,13 @@ which does not change the no-augmentation math.
 | **Mean ± std** | **0.686 ± 0.035** | **0.687 ± 0.040** | **0.776 ± 0.065** | 0.571 ± 0.051 | 0.800 ± 0.070 |
 
 Fold-level across 25 runs: balanced accuracy 0.679 ± 0.163 (bootstrap 95% CI
-[0.617, 0.740]), AUC 0.779 ± 0.211 [0.694, 0.856]. A patient-level bootstrap of the
-partition means gives AUC 95% CI [0.699, 0.847]. Balanced accuracy replicates across
-partitions; AUC still varies moderately (0.670–0.844), so the ~0.85 figure should not be
-quoted as a fixed property, but the five-partition estimate (0.776 ± 0.065) is more
-stable than the earlier three-partition estimate.
+[0.617, 0.740]), AUC 0.779 ± 0.211 [0.694, 0.856]. A same-patient bootstrap of the
+partition means (the same resampled patients scored in every partition) gives 95% CIs:
+balanced accuracy [0.550, 0.819], macro F1 [0.545, 0.809], AUC [0.617, 0.908].
+Balanced accuracy replicates across partitions; AUC still varies moderately
+(0.670–0.844), so the ~0.85 figure should not be quoted as a fixed property, but the
+five-partition estimate (0.776 ± 0.065) is more stable than the earlier three-partition
+estimate.
 
 ### 2026-12-21 — Histogram equalization as a confound-control probe (D-022)
 
@@ -139,50 +144,89 @@ surviving z-scoring contribute to the model's apparent signal?
   p ≤ 0.002).
 - Model probe replicated across five paired patient-level partitions (E22, E26–E29):
   partition OOF balanced accuracy 0.661 ± 0.052 vs 0.686 ± 0.035 (Δ −0.025,
-  CI [−0.086, +0.031], 0/5 partitions); rank-pooled AUC 0.712 ± 0.047 vs
-  0.776 ± 0.065 (Δ −0.064, CI [−0.128, −0.002], 1/5); recall `<=70%`
-  0.471 ± 0.081 vs 0.571 ± 0.051 (Δ −0.100, CI [−0.210, +0.002]); recall `>70%`
-  0.850 ± 0.030 vs 0.800 ± 0.070 (Δ +0.050, CI [+0.006, +0.096], 4/5).
-  Fold-level paired AUC Δ −0.071 [−0.138, −0.011], 7/25 folds.
+  CI [−0.109, +0.053], 0/5 partitions); rank-pooled AUC 0.712 ± 0.047 vs
+  0.776 ± 0.065 (Δ −0.064, CI [−0.154, +0.014], 1/5; fold-level Δ −0.071
+  [−0.137, −0.011], 7/25 folds); recall `<=70%` 0.471 ± 0.081 vs 0.571 ± 0.051
+  (Δ −0.100, CI [−0.259, +0.055]; fold-level −0.093 [−0.187, −0.013], 2/25); recall
+  `>70%` 0.850 ± 0.030 vs 0.800 ± 0.070 (Δ +0.050, CI [+0.011, +0.104], 4/5;
+  fold-level +0.051 [+0.009, +0.092], 9/25). CIs use the shared same-patient bootstrap
+  (see bootstrap fix entry below).
 - Equalized scores no longer track equalized raw mean intensity (+0.05 vs −0.53) or
   equalized skewness (−0.03 vs +0.40), but still correlate with original-image
   statistics and equalized edge energy (−0.20). In the 22-patient brightness-overlap
   subset, AUC falls 0.678 → 0.613, about the same magnitude as the all-patient drop,
   so equalization does not selectively remove the overlap gap.
-- **Not adopted.** Five-partition replication shows equalization significantly lowers
-  rank AUC and shifts recall toward the obstructive class; it removes useful contrast
-  information and does not establish anatomical validation.
+- **Not adopted.** Five-partition replication shows equalization consistently lowers
+  rank AUC (fold-level paired CI excludes zero; partition-level CI includes zero after
+  the bootstrap correction) and shifts recall toward the obstructive class; it removes
+  useful contrast information and does not establish anatomical validation.
 
-### 2026-12-21 — Binary sampler-only test at two seeds (E25, E30)
+### 2026-12-21 — Bootstrap fix for repeated-partition CIs
+
+`scripts/compare_repeated.py` and `scripts/repeated_cv_analysis.py` previously resampled
+patients independently within each partition. Because the partitions are repeated
+cross-validation on the same 42 patients and share the same labels, that treated a
+shared patient draw as independent across partitions and understated the uncertainty of
+partition-mean CIs. Both scripts now draw one patient-index resample per bootstrap
+replicate and score the same resampled patients in every partition and both conditions,
+aligned by `patient_id`, with label/patient mismatch validation. Added
+`tests/test_bootstrap_scripts.py` (5 tests; 79 passed in total). Point estimates are
+unchanged, but partition-level CIs widened: equalization rank-AUC Δ is now −0.064
+[−0.154, +0.014] (fold-level −0.071 [−0.137, −0.011] remains the only AUC interval
+excluding zero), and the sampler seed-42 balanced-accuracy Δ is +0.057
+[−0.004, +0.128].
+
+### 2026-12-21 — Binary sampler-only test across five partitions and two seeds (E25, E30–E42)
 
 **Question asked:** the binary recipe uses class-weighted CE (no sampler); does the
 equivalent sampler mechanism improve the non-obstructive under-call? (D-017 untested corner.)
 
-- E25 (`--loss ce --sampler balanced`, seed 42): fold balanced accuracy 0.760 ± 0.117 vs
-  E15 0.680 ± 0.183 (paired Δ +0.080, CI [−0.080, +0.233], 3/5 folds); macro F1 0.730 ± 0.100
-  vs 0.652 (Δ +0.079, CI [−0.100, +0.256]); AUC 0.856 vs 0.854 (Δ +0.001); recall `<=70%`
-  0.733 vs 0.533, `>70%` 0.787 vs 0.827. Partition OOF balanced accuracy 0.750 vs 0.661,
-  OOF rank AUC 0.844 vs 0.844.
-- E30 (seed 137) **did not replicate**: balanced accuracy 0.713 ± 0.094 vs E18 0.710 ± 0.081
-  (Δ +0.003 [−0.083, +0.077], 2/5); AUC 0.809 ± 0.216 vs 0.844 (Δ −0.036 [−0.182, +0.102]);
-  partition OOF balanced accuracy 0.696 vs 0.696, AUC 0.797 vs 0.832.
-- Pooled across the two seeds: partition OOF balanced accuracy +0.045 [−0.034, +0.122],
-  macro F1 +0.043 [−0.039, +0.123], rank AUC −0.017 [−0.115, +0.071], recall `<=70%`
-  +0.071 [−0.053, +0.206]. Every interval includes zero.
+- E25 (`--loss ce --sampler balanced`, seed 42, original partition): fold balanced accuracy
+  0.760 ± 0.117 vs E15 0.680 ± 0.183 (paired Δ +0.080, CI [−0.080, +0.233], 3/5 folds);
+  macro F1 0.730 ± 0.100 vs 0.652; AUC 0.856 vs 0.854; recall `<=70%` 0.733 vs 0.533,
+  `>70%` 0.787 vs 0.827; partition OOF balanced accuracy 0.750 vs 0.661, rank AUC
+  0.844 vs 0.844.
+- E30 (seed 137, original partition) **did not replicate that single-partition gain**:
+  fold balanced accuracy 0.713 ± 0.094 vs E18 0.710 ± 0.081 (Δ +0.003 [−0.083, +0.077],
+  2/5); AUC 0.809 ± 0.216 vs 0.844; partition OOF balanced accuracy 0.696 vs 0.696,
+  rank AUC 0.797 vs 0.832.
+- **Five partitions at seed 42 (E25, E31–E34 vs E15, E20, E21, E23, E24):** partition
+  OOF balanced accuracy 0.743 ± 0.020 vs 0.686 ± 0.035 (paired Δ +0.057 [−0.004, +0.128],
+  **5/5 partitions**; fold-level Δ +0.058 [+0.007, +0.109], 11/25); macro F1
+  +0.042 [−0.021, +0.114] (4/5; fold-level +0.055 [+0.002, +0.109], 11/25); recall
+  `<=70%` +0.157 [+0.043, +0.292] (5/5; fold-level +0.160 [+0.073, +0.260], 9/25);
+  recall `>70%` −0.043 [−0.093, +0.007] (0/5); rank AUC +0.028 [−0.019, +0.073] (2/5).
+- **Five partitions at seed 137 (E30, E35–E38 vs matched weighted-CE baselines E18,
+  E39–E42):** partition OOF balanced accuracy 0.743 ± 0.041 vs 0.700 ± 0.034
+  (paired Δ +0.043 [−0.002, +0.100], 4/5; fold-level Δ +0.053 [+0.017, +0.088], 12/25);
+  macro F1 +0.037 [−0.008, +0.092] (5/5; fold-level +0.054 [+0.016, +0.092], 12/25);
+  recall `<=70%` +0.086 [+0.014, +0.200] (4/5; fold-level +0.100 [+0.020, +0.180], 7/25);
+  recall `>70%` 0.000 [−0.046, +0.049] (2/5); rank AUC +0.051 [+0.007, +0.098] (4/5;
+  fold-level +0.048 [−0.006, +0.106], 13/25).
+- **Pooled across 10 partition-seed pairs (E15/E25 etc. and E18/E30 etc.):** partition
+  OOF balanced accuracy 0.693 ± 0.034 → 0.743 ± 0.031, Δ +0.050 [−0.000, +0.107],
+  9/10 pairs (fold-level +0.055 [+0.025, +0.087], 23/50); macro F1 Δ +0.040
+  [−0.009, +0.097], 9/10 (fold-level +0.054 [+0.023, +0.088], 23/50); rank AUC Δ +0.039
+  [+0.006, +0.075], 6/10 (fold-level +0.040 [+0.008, +0.074], 26/50); recall `<=70%`
+  Δ +0.121 [+0.027, +0.232], 9/10 (fold-level +0.130 [+0.070, +0.193], 16/50);
+  recall `>70%` Δ −0.021 [−0.053, +0.004], 2/10; accuracy Δ +0.026 [−0.014, +0.071], 6/10.
+- Diagnostics (seed 42): patient-level score ranks correlate 0.83 between conditions;
+  median predicted `>70%` probability is 0.985 vs 0.992; in-sample oracle-threshold
+  balanced accuracy 0.771 vs 0.811 (selection-biased diagnostic only).
 - Seed-noise reference (E15 vs E18, same recipe, different seed): balanced accuracy
   +0.036 [−0.065, +0.146], `<=70%` recall +0.143 [0.000, +0.357], rank AUC −0.013
-  [−0.126, +0.089]. E25's single-seed gain is the same size as seed noise.
-- **Five-partition replication at seed 42 (E25, E31–E34)** changes the picture: partition
-  OOF balanced accuracy 0.743 ± 0.020 vs 0.686 ± 0.035 (paired Δ +0.057, CI
-  [+0.007, +0.107], **5/5 partitions**); recall `<=70%` 0.729 vs 0.571 (Δ +0.157,
-  CI [+0.072, +0.246], 5/5); recall `>70%` 0.757 vs 0.800 (Δ −0.043,
-  CI [−0.094, +0.002]); rank AUC 0.803 vs 0.776 (Δ +0.028, CI [−0.014, +0.067], 2/5);
-  macro F1 Δ +0.042 [−0.006, +0.093]. Fold-level balanced accuracy Δ +0.058
-  [+0.007, +0.109]. Patient score-rank correlation between conditions is 0.83.
-- This is a consistent **operating-point shift**: the sampler raises non-obstructive recall
-  on every partition with a small obstructive-recall drop; ranking AUC is essentially
-  unchanged. A five-partition seed-137 replication (E35–E38) is running before any
-  adoption decision, because the project's evidence rule also requires a second seed.
+  [−0.126, +0.089]. E25's single-partition gain was the same size as seed noise.
+
+**Not yet adopted.** The sampler is the strongest candidate found on the binary task: it
+is a consistent **operating-point shift** toward the under-called non-obstructive class
+(balanced accuracy and `<=70%` recall improve on 9/10 pairs; rank AUC improves modestly,
+partition-level CI excluding zero; no confirmed obstructive-recall cost), and it is not
+seed-specific. But the project's evidence bar for the primary metric is not met at
+partition level: the balanced-accuracy CI has a lower bound of 0.000 and only 23/50
+fold-runs favour the sampler. Weighted CE remains the adopted recipe; the next step is a
+pre-specified confirmatory evaluation on fresh training seeds/partition seeds. D-017's
+expected-gradient equivalence still holds, but finite-sample/batch-normalised training
+is not equivalent: the sampler's draw-to-draw class ratio shifts the stored decision.
 
 ### 2026-12-19 — Brightness and contrast confound quantified
 
@@ -237,9 +281,12 @@ correction. Also a risk: duplicating frames from 14 patients makes the model re-
 near-identical images, which can memorise patients rather than learn the class. Patient-level
 folds keep that out of the validation score, so it would look better than it generalises.
 
-**Status:** resolved 2026-12-21 — binary sampler tested at two seeds (E25, E30): seed-42
-balanced-accuracy gain (+0.080) did not replicate at seed 137 (+0.003); pooled Δ +0.045
-[−0.034, +0.122] with ranking AUC −0.017; sampler not adopted (weighted CE remains).
+**Status:** resolved 2026-12-21 — binary sampler tested across five partitions at both
+seeds (E25, E30–E42): pooled 10 pairs balanced accuracy +0.050 [−0.000, +0.107] (9/10;
+fold-level +0.055 [+0.025, +0.087]), recall `<=70%` +0.121 [+0.027, +0.232] (9/10),
+rank AUC +0.039 [+0.006, +0.075]. An operating-point shift and the strongest candidate,
+but partition-level balanced-accuracy CI includes zero and only 23/50 fold-runs favour
+it; not yet adopted (weighted CE remains), confirmatory evaluation on fresh seeds next.
 
 ### 2026-12-13 — Binary task confirmed on a second seed; adopted as the default
 
@@ -343,7 +390,7 @@ macro F1 0.411 ± 0.187 at seed 42.
 | Approach | Result | Evidence |
 |---|---|---|
 | Data augmentation | No gain | E2, single seed, inside noise |
-| Oversampling / balanced sampler | 3-class: raises rare-class recall, lowers macro F1. Binary (E25/E30): seed-42 balanced-accuracy gain did not replicate at seed 137; ranking AUC unchanged | E1 vs E9; E25, E30; NO data added |
+| Oversampling / balanced sampler | 3-class: raises rare-class recall, lowers macro F1. Binary across 5 partitions × 2 seeds: consistent operating-point shift toward `<=70%` (balanced accuracy +0.050 [−0.000, +0.107], recall `<=70%` +0.121 [+0.027, +0.232], rank AUC +0.039 [+0.006, +0.075]); **not yet adopted** (partition-level balanced-accuracy CI includes zero) | E1 vs E9; E25, E30–E42; NO data added |
 | Focal loss | Worse | E10 |
 | Augmentation + standardization | Degenerate | E8, train loss stalled at ~0.85 |
 | Pretrained ResNet-18 | No gain on binary; **worse** on 3-class | E16/E17, 0/5 folds |
@@ -357,10 +404,11 @@ macro F1 0.411 ± 0.187 at seed 42.
 
 - **42 patients**, 382 videos, 3,042 frames. Six patients in the rarest three-class group.
 - Each validation fold holds 8–9 patients, so one patient moves macro F1 by 0.11–0.33.
-- **The non-obstructive side is under-called**: binary recall 0.50–0.64 (`<=70%`) vs 0.71–0.89
-  (`>70%`) across the five repeated partitions. Clinically the safer direction, but the main
-  remaining error mode. Conversely, only ~3 negative patients sit in each validation fold, so
-  recall on that side is noisy.
+- **The non-obstructive side is under-called** in the adopted weighted-CE recipe: binary
+  recall 0.50–0.64 (`<=70%`) vs 0.71–0.89 (`>70%`) across the five repeated partitions.
+  Clinically the safer direction, but the main remaining error mode. Conversely, only
+  ~3 negative patients sit in each validation fold, so recall on that side is noisy.
+  (The sampler variant shifts recall to ~0.71 `<=70%` but is not yet adopted.)
 - **A brightness/contrast confound remains partly visible after standardization.** Per-image
   z-scoring removes absolute brightness exactly, but scale-invariant structure (relative edge
   energy, skewness) remains class-correlated (permutation p ≤ 0.005), and model AUC drops in
@@ -383,13 +431,16 @@ macro F1 0.411 ± 0.187 at seed 42.
    brightness-overlap stratum. Histogram equalization has been tested and rejected; external
    matched validation remains the highest-value direction.
 3. ~~**Evaluate the histogram-equalization control on repeated partitions**~~ done: five
-   paired partitions show lower rank AUC (0.712 vs 0.776; Δ −0.064 [−0.128, −0.002]) and no
-   selective removal of the overlap gap. Equalization is not adopted.
-4. **Binary + `--sampler balanced`** — seed-42 result across five partitions passes the
-   paired-CI rule for balanced accuracy (+0.057 [+0.007, +0.107], 5/5 partitions) and
-   `<=70%` recall (+0.157 [+0.072, +0.246], 5/5), but rank AUC is only +0.028
-   [−0.014, +0.067] (2/5), i.e. an operating-point shift. Seed-137 five-partition
-   replication (E35–E38) is running; decide adoption when it completes.
+   paired partitions show lower rank AUC (0.712 vs 0.776; fold-level Δ −0.071
+   [−0.137, −0.011], partition-level same-patient bootstrap −0.064 [−0.154, +0.014]) and
+   no selective removal of the overlap gap. Equalization is not adopted.
+4. **Sampler-only binary recipe** — across five partitions at both seeds the sampler is
+   the strongest candidate (pooled 10 partition-seed pairs: balanced accuracy +0.050
+   [−0.000, +0.107], 9/10; fold-level +0.055 [+0.025, +0.087], 23/50; rank AUC +0.039
+   [+0.006, +0.075]; recall `<=70%` +0.121 [+0.027, +0.232]; recall `>70%` −0.021
+   [−0.053, +0.004]). Because the partition-level balanced-accuracy CI includes zero,
+   it is **not yet adopted**; run a pre-specified confirmatory evaluation on fresh
+   training seeds and/or partition seeds before changing the default.
 
 ---
 

@@ -72,9 +72,11 @@ def _partition_oof_frame(tables: list[pd.DataFrame]) -> pd.DataFrame:
     combined["actual"] = combined["actual"].astype(int)
     combined["predicted"] = combined["predicted"].astype(int)
     combined["score_rank"] = combined.groupby("fold")["p_>70%"].rank(pct=True)
-    return combined[[
-        "patient_id", "actual", "predicted", "score_rank", "fold"
-    ]]
+    return (
+        combined[["patient_id", "actual", "predicted", "score_rank", "fold"]]
+        .sort_values("patient_id", kind="mergesort")
+        .reset_index(drop=True)
+    )
 
 
 def _metrics(
@@ -98,7 +100,12 @@ def paired_patient_bootstrap_ci(
     n_boot: int,
     rng: np.random.Generator,
 ) -> dict[str, list[float]]:
-    """Bootstrap patients within each partition and average paired deltas."""
+    """Bootstrap patients once and evaluate every partition on that resample.
+
+    Every tag set contains the same 42 patients, so the same bootstrap patient
+    indices are applied to all partitions and both conditions. This captures
+    the shared patient-sampling uncertainty of the mean partition-level delta.
+    """
     pairs = []
     for base_frame, cand_frame in zip(baseline_frames, candidate_frames):
         merged = base_frame.merge(
@@ -113,17 +120,23 @@ def paired_patient_bootstrap_ci(
             merged["actual_base"].to_numpy() == merged["actual_cand"].to_numpy()
         ).all():
             raise ValueError("Baseline and candidate labels disagree")
-        pairs.append(merged)
+        pairs.append(merged.sort_values("patient_id", kind="mergesort").reset_index(drop=True))
+
+    reference_patients = pairs[0]["patient_id"].to_numpy()
+    for merged in pairs[1:]:
+        if not np.array_equal(merged["patient_id"].to_numpy(), reference_patients):
+            raise ValueError("Partitions must contain the same patients")
+    n_patients = len(reference_patients)
 
     draws = {metric: [] for metric in PARTITION_METRICS}
     attempts = 0
     max_attempts = max(n_boot * 5, n_boot + 100)
     while len(draws["accuracy"]) < n_boot and attempts < max_attempts:
         attempts += 1
+        idx = rng.integers(0, n_patients, size=n_patients)
         per_partition = {metric: [] for metric in PARTITION_METRICS}
         valid = True
         for merged in pairs:
-            idx = rng.integers(0, len(merged), size=len(merged))
             sample = merged.iloc[idx]
             actual = sample["actual_base"].to_numpy()
             base = _metrics(

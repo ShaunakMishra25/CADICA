@@ -12,7 +12,7 @@ library code in `src/cadica/`.
 | `inspect_model.py`           | Architecture and trainable parameter count                     |
 | `view_sequence.py`           | Plot consecutive-frame differences                             |
 | `make_repeated_splits.py`    | Build alternative stratified patient-level 5-fold partitions   |
-| `repeated_cv_analysis.py`    | Aggregate repeated-split CV results with bootstrap CIs         |
+| `repeated_cv_analysis.py`    | Aggregate repeated-split CV results; same-patient bootstrap     |
 | `operating_points.py`        | Unbiased ROC operating table for `>70%` prediction             |
 | `brightness_analysis.py`     | Quantify raw vs scale-invariant exposure confound and control  |
 | `preprocessing_probe.py`     | Feature-level effect of histogram-equalization control         |

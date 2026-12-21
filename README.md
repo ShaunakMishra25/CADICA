@@ -7,9 +7,9 @@ benchmark built with PyTorch.
 > **Status:** data preparation, sampling, patient-level cross-validation, dataset, model,
 > training/evaluation CLI, experiment log, validated binary formulation, repeated-split CV
 > (5 partitions: balanced accuracy 0.686 ± 0.035, AUC 0.776 ± 0.065), operating-point
-> analysis, brightness-confound analysis, histogram-equalization probe, and a final report
-> are implemented and tested (74 tests). See [`docs/final_report.md`](docs/final_report.md)
-> for the consolidated report.
+> analysis, brightness-confound analysis, histogram-equalization probe, binary sampler-only
+> repeated-CV probe, and a final report are implemented and tested (79 tests). See
+> [`docs/final_report.md`](docs/final_report.md) for the consolidated report.
 
 > **Looking for the results?** [`docs/progress.md`](docs/progress.md) is the reviewer-facing
 > chronological record: what was tried, what happened, and what is ruled out.
@@ -309,12 +309,12 @@ record lives in [`docs/progress.md`](docs/progress.md).
 | Script | Purpose |
 | --- | --- |
 | `scripts/make_repeated_splits.py` | Build alternative stratified patient-level 5-fold partitions |
-| `scripts/repeated_cv_analysis.py` | Fold- and partition-level summary across repeated CV tags |
+| `scripts/repeated_cv_analysis.py` | Fold- and partition-level summary across repeated CV tags; same-patient bootstrap across partitions |
 | `scripts/operating_points.py` | Unbiased ROC operating table (no validation threshold tuning) |
 | `scripts/brightness_analysis.py` | Raw vs scale-invariant image statistics and brightness-overlap control |
 | `scripts/preprocessing_probe.py` | Feature-level probe of histogram equalization as a confound control |
 | `scripts/compare_runs.py` | Paired per-fold comparison with bootstrap CI |
-| `scripts/compare_repeated.py` | Paired repeated-partition comparison with patient-bootstrap CI |
+| `scripts/compare_repeated.py` | Paired repeated-partition comparison with same-patient bootstrap CI |
 | `scripts/overlap_analysis.py` | Brightness-overlap subset AUC and score-feature correlations across repeated runs |
 | `scripts/predict_patient.py` | Patient-level inference demo from a saved checkpoint |
 | `scripts/make_report_figures.py` | Rebuild `docs/figures/` from saved results |

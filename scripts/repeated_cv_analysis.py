@@ -102,11 +102,15 @@ def bootstrap_ci(values: list[float], n_boot: int, rng: np.random.Generator) -> 
     return float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5))
 
 
-def _oof_arrays(table: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _oof_arrays(
+    table: pd.DataFrame,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    table = table.sort_values("patient_id", kind="mergesort").reset_index(drop=True)
+    patients = table["patient_id"].to_numpy()
     actual = table["actual"].astype(int).to_numpy()
     predicted = table["predicted"].astype(int).to_numpy()
     ranks = table.groupby("fold")["p_>70%"].rank(pct=True).to_numpy()
-    return actual, predicted, ranks
+    return patients, actual, predicted, ranks
 
 
 def _bootstrap_metrics(
@@ -129,14 +133,21 @@ def partition_patient_bootstrap_ci(
     n_boot: int,
     rng: np.random.Generator,
 ) -> dict[str, list[float]]:
-    """Bootstrap patients within each partition, then average partition metrics.
+    """Bootstrap the same patients across every partition, then average.
 
-    This captures patient-sampling uncertainty conditional on the observed
-    partitions; it is reported alongside the across-partition std rather than
-    replacing it. Replicates in which a resampled partition has only one class
-    are skipped.
+    Partitions are repeated cross-validation on the same cohort, so a patient
+    resampled in one partition is resampled in all of them (a single patient
+    index draw per replicate, aligned by ``patient_id``). This captures
+    patient-sampling uncertainty conditional on the observed partitions; it is
+    reported alongside the across-partition std rather than replacing it.
+    Replicates in which a resampled partition has only one class are skipped.
     """
     arrays = [_oof_arrays(table) for table in tables]
+    reference_patients = arrays[0][0]
+    for patients, *_ in arrays[1:]:
+        if not np.array_equal(patients, reference_patients):
+            raise ValueError("Partitions must contain the same patients")
+    n_patients = len(reference_patients)
     metric_names = [
         "accuracy",
         "balanced_accuracy",
@@ -150,10 +161,10 @@ def partition_patient_bootstrap_ci(
     max_attempts = max(n_boot * 5, n_boot + 100)
     while len(draws["accuracy"]) < n_boot and attempts < max_attempts:
         attempts += 1
+        idx = rng.integers(0, n_patients, size=n_patients)
         per_partition: dict[str, list[float]] = {name: [] for name in metric_names}
         valid = True
-        for actual, predicted, ranks in arrays:
-            idx = rng.integers(0, len(actual), size=len(actual))
+        for _, actual, predicted, ranks in arrays:
             values = _bootstrap_metrics(actual[idx], predicted[idx], ranks[idx])
             if values is None:
                 valid = False
