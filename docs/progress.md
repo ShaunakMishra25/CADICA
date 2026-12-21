@@ -228,6 +228,22 @@ pre-specified confirmatory evaluation on fresh training seeds/partition seeds. D
 expected-gradient equivalence still holds, but finite-sample/batch-normalised training
 is not equivalent: the sampler's draw-to-draw class ratio shifts the stored decision.
 
+### 2026-12-21 — Pre-specified confirmatory sampler evaluation registered (E43–E54)
+
+Before generating new splits or training, the confirmation test was registered in
+[`experiments.md` §4.10](experiments.md#410-pre-specified-confirmatory-sampler-evaluation-registered-2026-12-21-before-training):
+
+- Design: three previously unused patient-level partition seeds (**314, 159, 2718**) ×
+  two previously unused training seeds (**2025, 2026**) = 6 fresh partition-seed pairs;
+  both weighted CE and `--loss ce --sampler balanced` trained under the frozen 60-epoch,
+  last-epoch recipe (12 runs, E43–E54).
+- Primary endpoint: fresh-only paired partition-level OOF balanced accuracy difference,
+  same-patient bootstrap 95% CI (4,000 replicates).
+- Decision rule, fixed before training: adopt the sampler as default only if (1) the
+  fresh primary CI lower bound > 0; (2) sampler wins on ≥4/6 fresh pairs and ≥16/30
+  fresh fold-runs (ties count as non-wins); and (3) the fresh recall-`>70%` CI does not
+  lie entirely below 0. Otherwise weighted CE remains the default.
+
 ### 2026-12-19 — Brightness and contrast confound quantified
 
 **Question asked:** does the brightness shortcut survive per-image standardization, and
@@ -439,8 +455,11 @@ macro F1 0.411 ± 0.187 at seed 42.
    [−0.000, +0.107], 9/10; fold-level +0.055 [+0.025, +0.087], 23/50; rank AUC +0.039
    [+0.006, +0.075]; recall `<=70%` +0.121 [+0.027, +0.232]; recall `>70%` −0.021
    [−0.053, +0.004]). Because the partition-level balanced-accuracy CI includes zero,
-   it is **not yet adopted**; run a pre-specified confirmatory evaluation on fresh
-   training seeds and/or partition seeds before changing the default.
+   it is **not yet adopted**. A pre-specified confirmatory evaluation on fresh
+   partitions (seeds 314, 159, 2718) and fresh training seeds (2025, 2026) is
+   registered in `docs/experiments.md` §4.10 before training (E43–E54, 6 fresh
+   partition-seed pairs; decision rule fixed: fresh primary CI > 0, ≥4/6 pairs and
+   ≥16/30 fold-runs won, no obstructive-recall CI entirely < 0).
 
 ---
 

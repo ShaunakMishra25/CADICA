@@ -479,6 +479,7 @@ anatomical signal.
 | 2026-12-21 | Completed five-partition sampler replication at seed 42 (E25, E31–E34); launched seed-137 replication | `results/*` (ignored), `docs/experiments.md` | D-017 | paired OOF balanced acc +0.057 (5/5 partitions), recall `<=70%` +0.157 (5/5), rank AUC +0.028 (2/5); operating-point shift |
 | 2026-12-21 | Fixed shared-patient bootstrap in `scripts/compare_repeated.py` and `scripts/repeated_cv_analysis.py`: one patient resample per replicate is scored in every partition/condition (aligned by `patient_id`); added `tests/test_bootstrap_scripts.py` | `scripts/compare_repeated.py`, `scripts/repeated_cv_analysis.py`, `tests/test_bootstrap_scripts.py` (new), `README.md`, `scripts/README.md` | — | `pytest`: 79 passed; widens partition-level CIs (equalization AUC −0.064 [−0.154, +0.014]; sampler seed-42 balanced acc +0.057 [−0.004, +0.128]) |
 | 2026-12-21 | Completed seed-137 sampler replication (E35–E38) and matched seed-137 weighted-CE baselines (E39–E42); ran paired five-partition comparisons at both seeds and pooled 10 partition-seed pairs | `results/*` (ignored), `docs/experiments.md`, `docs/final_report.md`, `docs/progress.md` | D-017 | pooled sampler vs weighted CE: balanced acc +0.050 [−0.000, +0.107] (9/10; fold-level +0.055 [+0.025, +0.087], 23/50), rank AUC +0.039 [+0.006, +0.075] (6/10), recall `<=70%` +0.121 [+0.027, +0.232] (9/10); sampler not yet adopted |
+| 2026-12-21 | Registered §4.10 pre-specified confirmatory sampler evaluation before training: fresh partition seeds 314, 159, 2718 × fresh training seeds 2025, 2026; both conditions; primary fresh-only paired partition balanced-accuracy CI > 0, ≥4/6 pairs and ≥16/30 fold-runs won, no obstructive-recall CI entirely < 0 | `docs/experiments.md` | D-017 | pre-registration committed before generating splits or training |
 
 ### Pending changes (not implemented yet)
 
@@ -490,7 +491,7 @@ anatomical signal.
 | Perimeter of the negative result on augmentation | E8 shows scheduler interaction, not augmentation alone | needs `--scheduler none` control |
 | Acquisition-confound control (histogram matching / CLAHE / external matched cohort) | scale-invariant structure remains class-correlated (§4.7) | partly done: equalization probe replicated across five partitions and not adopted (§4.7.1–§4.7.2); needs external matched cohort and separate overlap reporting |
 | Repeated splits 99 and 2024 | tighten AUC split-variance estimate | **done** (E23, E24; §4.8): five partitions give AUC 0.776 ± 0.065 |
-| Binary + sampler balanced | close the D-017 oversampling-vs-weighting corner | **done at two seeds × five partitions (E25, E30–E42)**: pooled paired Δ balanced acc +0.050 [−0.000, +0.107] (9/10; fold-level +0.055 [+0.025, +0.087], 23/50), rank AUC +0.039 [+0.006, +0.075] (6/10), recall `<=70%` +0.121 [+0.027, +0.232] (9/10), `>70%` −0.021 [−0.053, +0.004]; operating-point shift, not yet adopted (partition-level balanced acc CI includes 0); next: pre-specified confirmatory fresh seeds/partitions |
+| Binary + sampler balanced | close the D-017 oversampling-vs-weighting corner | **done at two seeds × five partitions (E25, E30–E42)**: pooled paired Δ balanced acc +0.050 [−0.000, +0.107] (9/10; fold-level +0.055 [+0.025, +0.087], 23/50), rank AUC +0.039 [+0.006, +0.075] (6/10), recall `<=70%` +0.121 [+0.027, +0.232] (9/10), `>70%` −0.021 [−0.053, +0.004]; operating-point shift, not yet adopted (partition-level balanced acc CI includes 0); **in progress: pre-specified fresh-seed/fresh-partition confirmation (§4.10, E43–E54)** |
 
 ---
 
@@ -1227,6 +1228,49 @@ equivalence holds in expected gradient but not in finite-sample,
 batch-normalised training: the sampler shifts the operating point toward the
 minority class. A pre-specified confirmatory evaluation (fresh partition or
 training seeds) is the next step before changing the adopted recipe.
+
+### 4.10 Pre-specified confirmatory sampler evaluation (registered 2026-12-21, before training)
+
+**Question.** Does the binary sampler-only recipe (`--loss ce --sampler balanced`)
+improve partition-level out-of-fold balanced accuracy over the adopted weighted-CE
+recipe on data not used to select it?
+
+**Design (registered before any run).** Use three previously unused patient-level
+partition seeds (**314, 159, 2718**) and two previously unused training seeds
+(**2025, 2026**), giving 6 fresh partition-seed pairs. Train both conditions on all
+five folds at the frozen protocol: binary task, per-image z-score, no augmentation,
+60 epochs fixed budget, last epoch, no early stopping, `video_max` aggregation,
+batch size 16, Adam lr 1e-3, plateau scheduler, images cached in RAM.
+
+- Baseline: `--task binary --loss weighted_ce --sampler none --seed <2025|2026>`
+- Candidate: `--task binary --loss ce --sampler balanced --seed <2025|2026>`
+
+This is 12 five-fold runs (60 fold-runs per condition total across all runs; IDs
+E43–E54). Run tags are `r{314,159,2718}_bin_s{2025,2026}` for weighted CE and
+`r{314,159,2718}_bin_sampler_s{2025,2026}` for the sampler.
+
+**Primary endpoint.** Mean over the 6 fresh partition-seed pairs of the paired
+partition-level (out-of-fold patient) balanced-accuracy difference, sampler minus
+weighted CE. The 95% CI uses the corrected same-patient bootstrap: 4,000 replicates
+resampling the 42 patients once per replicate and scoring the same resampled
+patients in every partition and both conditions (`scripts/compare_repeated.py`).
+
+**Secondary endpoints.** Macro F1, rank-pooled AUC, recall `<=70%`, recall `>70%`,
+accuracy, fold-level paired differences, and pair/fold win counts. The original
+10 partition-seed pairs and the combined 16-pair pooled estimate will also be
+reported for precision, but they are not used to override the fresh-only decision.
+
+**Pre-specified decision rule.** Adopt the balanced sampler as the default binary
+recipe only if **all** hold:
+1. the fresh-only primary 95% CI has a lower bound strictly greater than 0;
+2. sampler wins on more than half of the 6 fresh partition-seed pairs (≥4/6) and on
+   more than half of the 30 fresh fold-runs (≥16/30; ties count as non-wins);
+3. no safety failure: the fresh paired recall-`>70%` 95% CI does not lie entirely
+   below 0.
+
+Otherwise weighted CE remains the default and the confirmatory result is reported
+without adoption. This rule is fixed before training; no optional stopping or
+threshold tuning.
 
 ---
 
