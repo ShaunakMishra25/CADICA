@@ -314,6 +314,8 @@ record lives in [`docs/progress.md`](docs/progress.md).
 | `scripts/brightness_analysis.py` | Raw vs scale-invariant image statistics and brightness-overlap control |
 | `scripts/preprocessing_probe.py` | Feature-level probe of histogram equalization as a confound control |
 | `scripts/compare_runs.py` | Paired per-fold comparison with bootstrap CI |
+| `scripts/compare_repeated.py` | Paired repeated-partition comparison with patient-bootstrap CI |
+| `scripts/overlap_analysis.py` | Brightness-overlap subset AUC and score-feature correlations across repeated runs |
 | `scripts/predict_patient.py` | Patient-level inference demo from a saved checkpoint |
 | `scripts/make_report_figures.py` | Rebuild `docs/figures/` from saved results |
 
@@ -323,6 +325,11 @@ python scripts/repeated_cv_analysis.py --tags e15_bin_cnn_s42 r7_bin_s42 r13_bin
 python scripts/operating_points.py --run-tag e15_bin_cnn_s42
 python scripts/brightness_analysis.py --permutations 2000
 python scripts/preprocessing_probe.py --permutations 2000
+python scripts/compare_repeated.py \
+  --baseline-tags e15_bin_cnn_s42 r7_bin_s42 r13_bin_s42 r99_bin_s42 r2024_bin_s42 \
+  --candidate-tags e22_bin_eq_s42 r7_bin_eq_s42 r13_bin_eq_s42 r99_bin_eq_s42 r2024_bin_eq_s42 \
+  --label standardize_vs_equalize
+python scripts/overlap_analysis.py
 python scripts/predict_patient.py \
   --checkpoint checkpoints/e18_bin_cnn_s137_fold_1_last.pt --patient p16
 python scripts/make_report_figures.py

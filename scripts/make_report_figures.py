@@ -11,7 +11,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.metrics import confusion_matrix, roc_curve
+from sklearn.metrics import confusion_matrix, roc_auc_score, roc_curve
 from sklearn.metrics import balanced_accuracy_score
 
 from cadica.config import N_SPLITS, RESULTS_DIR
@@ -24,6 +24,14 @@ REPEATED_TAGS = [
     ("split 13", "r13_bin_s42"),
     ("split 99", "r99_bin_s42"),
     ("split 2024", "r2024_bin_s42"),
+]
+
+EQUALIZE_TAGS = [
+    ("split 42", "e15_bin_cnn_s42", "e22_bin_eq_s42"),
+    ("split 7", "r7_bin_s42", "r7_bin_eq_s42"),
+    ("split 13", "r13_bin_s42", "r13_bin_eq_s42"),
+    ("split 99", "r99_bin_s42", "r99_bin_eq_s42"),
+    ("split 2024", "r2024_bin_s42", "r2024_bin_eq_s42"),
 ]
 
 
@@ -85,6 +93,69 @@ def plot_repeated_cv() -> None:
     ax.legend(frameon=False, loc="lower right")
     fig.tight_layout()
     fig.savefig(FIG_DIR / "repeated_cv_balanced_accuracy.png", dpi=180)
+    plt.close(fig)
+
+
+def plot_equalize_repeated_cv() -> None:
+    def partition_metrics(tag: str) -> tuple[float, float] | None:
+        tables = load_predictions(tag)
+        if not tables:
+            return None
+        frames = []
+        for fold, table in enumerate(tables, start=1):
+            table = table.copy()
+            table["fold"] = fold
+            frames.append(table)
+        combined = pd.concat(frames, ignore_index=True)
+        y = combined["actual"].astype(int).to_numpy()
+        pred = combined["predicted"].astype(int).to_numpy()
+        ranks = combined.groupby("fold")["p_>70%"].rank(pct=True).to_numpy()
+        return (
+            float(balanced_accuracy_score(y, pred)),
+            float(roc_auc_score(y, ranks)),
+        )
+
+    rows = []
+    for label, base_tag, eq_tag in EQUALIZE_TAGS:
+        base = partition_metrics(base_tag)
+        eq = partition_metrics(eq_tag)
+        if base is None or eq is None:
+            return
+        rows.append((label, base, eq))
+    if not rows:
+        return
+
+    positions = np.arange(len(rows))
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.8))
+    for ax, index, title in (
+        (axes[0], 0, "Balanced accuracy (OOF)"),
+        (axes[1], 1, "Rank-pooled AUC (OOF)"),
+    ):
+        base_values = [row[1][index] for row in rows]
+        eq_values = [row[2][index] for row in rows]
+        for pos, base_value, eq_value in zip(
+            positions, base_values, eq_values, strict=True
+        ):
+            ax.plot([pos, pos], [base_value, eq_value], color="gray", alpha=0.5)
+        ax.scatter(
+            positions, base_values, color="#2b6cb0", label="z-score (adopted)", zorder=3
+        )
+        ax.scatter(
+            positions,
+            eq_values,
+            color="#dd6b20",
+            label="equalize + z-score",
+            zorder=3,
+        )
+        ax.set_xticks(positions)
+        ax.set_xticklabels([row[0] for row in rows], rotation=25, ha="right")
+        ax.set_title(title)
+        ax.grid(axis="y", alpha=0.25)
+    axes[1].axhline(0.5, color="gray", linestyle="--", linewidth=1)
+    axes[0].legend(frameon=False, fontsize=8, loc="lower left")
+    fig.suptitle("Histogram equalization probe across patient-level partitions")
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "equalize_repeated_cv.png", dpi=180)
     plt.close(fig)
 
 
@@ -282,6 +353,7 @@ def main() -> None:
     plot_roc()
     plot_brightness()
     plot_preprocessing_probe()
+    plot_equalize_repeated_cv()
     print(f"Wrote figures to {FIG_DIR}")
     for p in sorted(FIG_DIR.glob("*.png")):
         print(" ", p.name)

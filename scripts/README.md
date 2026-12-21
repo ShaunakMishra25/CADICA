@@ -17,6 +17,8 @@ library code in `src/cadica/`.
 | `brightness_analysis.py`     | Quantify raw vs scale-invariant exposure confound and control  |
 | `preprocessing_probe.py`     | Feature-level effect of histogram-equalization control         |
 | `compare_runs.py`            | Paired per-fold comparison between two run tags                |
+| `compare_repeated.py`        | Paired comparison between two repeated-partition conditions    |
+| `overlap_analysis.py`        | Brightness-overlap stratum AUC across repeated-CV runs         |
 | `predict_patient.py`         | Patient-level inference demo from a checkpoint                 |
 | `make_report_figures.py`     | Build final-report figures from saved results                  |
 
